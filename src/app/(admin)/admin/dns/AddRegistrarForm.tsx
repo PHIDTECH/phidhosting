@@ -86,7 +86,7 @@ export function AddRegistrarForm() {
                 <option value="registry">Registry direct</option>
               </select>
             </div>
-            <Input label="API endpoint" placeholder="https://api.spaceship.dev" value={form.apiEndpoint} onChange={(e) => setForm((p) => ({ ...p, apiEndpoint: e.target.value }))} />
+            <Input label="API endpoint" placeholder="https://spaceship.dev/api/v1" value={form.apiEndpoint} onChange={(e) => setForm((p) => ({ ...p, apiEndpoint: e.target.value }))} />
           </div>
 
           <div className="flex flex-wrap gap-6">

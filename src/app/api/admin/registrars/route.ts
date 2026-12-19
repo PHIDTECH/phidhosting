@@ -9,7 +9,7 @@ const schema = z.object({
   name: z.string().min(2).max(100),
   slug: z.string().min(2).max(50).regex(/^[a-z0-9-]+$/, "Lowercase letters, numbers and dashes only"),
   type: z.string().min(2).max(50),
-  apiEndpoint: z.string().url().optional().or(z.literal("")),
+  apiEndpoint: z.string().trim().url().optional().or(z.literal("")),
   isActive: z.boolean().default(true),
   isSandbox: z.boolean().default(true),
   supportsTransfer: z.boolean().default(true),
