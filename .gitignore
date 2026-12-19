@@ -40,3 +40,7 @@ Thumbs.db
 
 # Prisma
 prisma/migrations/dev/
+
+# dev-server artifacts
+next-dev*.log
+start-dev.bat
