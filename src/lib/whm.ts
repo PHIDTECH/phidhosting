@@ -47,6 +47,7 @@ async function whmCall<T = Record<string, unknown>>(
 
   try {
     const res = await fetch(`${host}/json-api/${func}?${query}`, {
+      signal: AbortSignal.timeout(15000),
       headers: { Authorization: `whm ${username}:${token}` },
     });
 

@@ -1,14 +1,41 @@
 import NextAuth from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { verifyPassword, hashPassword, needsRehash } from "@/lib/password";
+import { rateLimit, recordFailure, clearFailures, clientIp } from "@/lib/rate-limit";
 import { z } from "zod";
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
 });
+
+// 5 failed attempts per email within 15 min → locked out for the window.
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
+
+async function auditAuth(
+  action: string,
+  userId: string | null,
+  details: string,
+  req?: Request
+) {
+  try {
+    await prisma.auditLog.create({
+      data: {
+        userId: userId ?? undefined,
+        action,
+        resource: "auth",
+        details,
+        ipAddress: req ? clientIp(req) : undefined,
+        userAgent: req?.headers.get("user-agent")?.slice(0, 255),
+      },
+    });
+  } catch {
+    // never let audit logging break authentication
+  }
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -28,6 +55,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
     async session({ session, token }) {
       if (token) {
+        // Invalidate sessions issued before the last password change.
+        if (token.id && token.iat) {
+          const user = await prisma.user.findUnique({
+            where: { id: token.id as string },
+            select: { passwordChangedAt: true, status: true },
+          });
+          const issuedAt = (token.iat as number) * 1000;
+          if (
+            !user ||
+            user.status === "SUSPENDED" ||
+            user.status === "BANNED" ||
+            (user.passwordChangedAt && user.passwordChangedAt.getTime() > issuedAt)
+          ) {
+            return null as unknown as typeof session;
+          }
+        }
         session.user.id = token.id as string;
         session.user.role = token.role as string;
         session.user.emailVerified = token.emailVerified as Date | null;
@@ -42,11 +85,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
         const { email, password } = parsed.data;
+        const ip = req ? clientIp(req) : "unknown";
+
+        // Throttle per IP + per account before doing any work.
+        if (!rateLimit(`login:ip:${ip}`, 30, LOGIN_LOCK_MS).allowed) return null;
+        if (!rateLimit(`login:lock:${email}`, LOGIN_MAX_FAILURES + 2, LOGIN_LOCK_MS).allowed) {
+          return null;
+        }
 
         const user = await prisma.user.findUnique({
           where: { email },
@@ -61,11 +111,39 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           },
         });
 
-        if (!user || !user.passwordHash) return null;
-        if (user.status === "SUSPENDED" || user.status === "BANNED") return null;
+        if (!user || !user.passwordHash) {
+          recordFailure(`login:email:${email}`, LOGIN_MAX_FAILURES, LOGIN_LOCK_MS);
+          return null;
+        }
+        if (user.status === "SUSPENDED" || user.status === "BANNED") {
+          auditAuth("auth.login.blocked", user.id, `Login blocked — account ${user.status}`, req).catch(() => {});
+          return null;
+        }
 
-        const passwordMatch = await bcrypt.compare(password, user.passwordHash);
-        if (!passwordMatch) return null;
+        const passwordMatch = await verifyPassword(user.passwordHash, password);
+        if (!passwordMatch) {
+          const locked = recordFailure(`login:email:${email}`, LOGIN_MAX_FAILURES, LOGIN_LOCK_MS);
+          auditAuth(
+            "auth.login.failed",
+            user.id,
+            locked ? "Failed login — account temporarily locked" : "Failed login — bad password",
+            req
+          ).catch(() => {});
+          return null;
+        }
+
+        clearFailures(`login:email:${email}`);
+
+        // Transparent migration: upgrade legacy bcrypt hashes to argon2id.
+        if (needsRehash(user.passwordHash)) {
+          hashPassword(password)
+            .then((hash) =>
+              prisma.user.update({ where: { id: user.id }, data: { passwordHash: hash } })
+            )
+            .catch(() => {});
+        }
+
+        auditAuth("auth.login.success", user.id, `Login (${user.role})`, req).catch(() => {});
 
         return {
           id: user.id,

@@ -86,6 +86,7 @@ export async function createSelcomOrder(params: SelcomOrderParams): Promise<Selc
   try {
     const headers = getHeaders(apiKey, apiSecret, body);
     const res = await fetch(`${BASE_URL}/checkout/create-order-minimal-ext`, {
+      signal: AbortSignal.timeout(20000),
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -128,6 +129,7 @@ export async function querySelcomOrder(orderId: string): Promise<{ success: bool
   try {
     const headers = getHeaders(apiKey, apiSecret, body);
     const res = await fetch(`${BASE_URL}/checkout/order-status`, {
+      signal: AbortSignal.timeout(15000),
       method: "POST",
       headers,
       body: JSON.stringify(body),

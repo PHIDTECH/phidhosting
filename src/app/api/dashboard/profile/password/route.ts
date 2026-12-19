@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import bcrypt from "bcryptjs";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const schema = z.object({
   currentPassword: z.string().min(1),
@@ -31,16 +32,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No password set on this account." }, { status: 400 });
     }
 
-    const match = await bcrypt.compare(data.currentPassword, user.passwordHash);
+    // Throttle current-password checks — this is an online guessing oracle.
+    if (!rateLimit(`pwchange:${session.user.id}`, 10, 15 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+    }
+
+    const match = await verifyPassword(user.passwordHash, data.currentPassword);
     if (!match) {
       return NextResponse.json({ error: "Current password is incorrect." }, { status: 400 });
     }
 
-    const newHash = await bcrypt.hash(data.newPassword, 12);
-    await prisma.user.update({
-      where: { id: session.user.id },
-      data: { passwordHash: newHash },
-    });
+    const newHash = await hashPassword(data.newPassword);
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: session.user.id },
+        data: { passwordHash: newHash, passwordChangedAt: new Date() },
+      }),
+      prisma.session.deleteMany({ where: { userId: session.user.id } }),
+    ]);
+
+    await prisma.auditLog.create({
+      data: {
+        userId: session.user.id,
+        action: "auth.password.changed",
+        resource: "auth",
+        details: "Password changed via dashboard",
+        ipAddress: clientIp(req),
+      },
+    }).catch(() => {});
 
     return NextResponse.json({ success: true });
   } catch (error) {

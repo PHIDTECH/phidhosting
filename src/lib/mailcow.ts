@@ -44,6 +44,7 @@ async function mailcowCall(
 
   try {
     const res = await fetch(`${host}/api/v1/${path}`, {
+      signal: AbortSignal.timeout(15000),
       method,
       headers: {
         "Content-Type": "application/json",

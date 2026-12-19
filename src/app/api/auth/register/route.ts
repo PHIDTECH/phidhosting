@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "@/lib/password";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { sendSms } from "@/lib/sms";
 import { notifyWelcome } from "@/lib/notifications";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const schema = z.object({
   name: z.string().min(2).max(100),
@@ -24,6 +25,11 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = clientIp(req);
+    if (!rateLimit(`register:ip:${ip}`, 10, 60 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
+
     const body = await req.json();
     const data = schema.parse(body);
 
@@ -43,7 +49,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "This phone number is already registered." }, { status: 409 });
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 12);
+    const passwordHash = await hashPassword(data.password);
 
     const user = await prisma.user.create({
       data: {

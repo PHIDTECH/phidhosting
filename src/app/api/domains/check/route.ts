@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
+  if (!rateLimit(`domcheck:${clientIp(req)}`, 60, 5 * 60 * 1000).allowed) {
+    return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+  }
+
   const { searchParams } = new URL(req.url);
   const domain = searchParams.get("domain")?.toLowerCase().trim();
 

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { notifyPasswordChanged } from "@/lib/notifications";
+import { hashPassword, hashToken } from "@/lib/password";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const schema = z.object({
   token: z.string().min(1),
@@ -14,10 +15,16 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = clientIp(req);
+    if (!rateLimit(`reset:ip:${ip}`, 15, 15 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
+
     const body = await req.json();
     const { token, password } = schema.parse(body);
 
-    const reset = await prisma.passwordReset.findUnique({ where: { token } });
+    // Tokens are stored hashed — compare hash-to-hash.
+    const reset = await prisma.passwordReset.findUnique({ where: { token: hashToken(token) } });
 
     if (!reset || reset.used || new Date(reset.expires) < new Date()) {
       return NextResponse.json(
@@ -26,20 +33,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await hashPassword(password);
+    const now = new Date();
 
     await prisma.$transaction([
       prisma.user.update({
         where: { id: reset.userId },
-        data: { passwordHash },
+        data: { passwordHash, passwordChangedAt: now },
       }),
       prisma.passwordReset.update({
         where: { id: reset.id },
         data: { used: true },
       }),
+      // Drop any adapter sessions for this user (JWTs are revoked via passwordChangedAt).
+      prisma.session.deleteMany({ where: { userId: reset.userId } }),
     ]);
 
     notifyPasswordChanged(reset.userId).catch(() => {});
+    await prisma.auditLog.create({
+      data: {
+        userId: reset.userId,
+        action: "auth.password_reset.completed",
+        resource: "auth",
+        details: "Password reset via token",
+        ipAddress: ip,
+      },
+    }).catch(() => {});
 
     return NextResponse.json({ success: true, message: "Password updated successfully." });
   } catch (error) {

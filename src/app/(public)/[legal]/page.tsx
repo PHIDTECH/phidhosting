@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { sanitizePageHtml } from "@/lib/sanitize";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -60,7 +61,7 @@ export default async function LegalPage({
         </div>
         <div
           className="prose prose-slate max-w-none text-sm leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: page.content }}
+          dangerouslySetInnerHTML={{ __html: sanitizePageHtml(page.content) }}
         />
       </div>
     </div>

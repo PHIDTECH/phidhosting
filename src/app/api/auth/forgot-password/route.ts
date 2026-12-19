@@ -4,6 +4,8 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendSms } from "@/lib/sms";
 import { notifyPasswordResetRequested } from "@/lib/notifications";
+import { hashToken } from "@/lib/password";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const schema = z.object({
   email: z.string().email(),
@@ -11,8 +13,21 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = clientIp(req);
+    if (!rateLimit(`forgot:ip:${ip}`, 10, 15 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
+
     const body = await req.json();
     const { email } = schema.parse(body);
+
+    // Per-email throttle: max 3 reset links per hour.
+    if (!rateLimit(`forgot:email:${email}`, 3, 60 * 60 * 1000).allowed) {
+      return NextResponse.json({
+        success: true,
+        message: "If an account with that email exists, a reset link has been sent.",
+      });
+    }
 
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, phone: true } });
 
@@ -24,14 +39,13 @@ export async function POST(req: NextRequest) {
 
       const token = crypto.randomBytes(32).toString("hex");
       const expires = new Date(Date.now() + 1000 * 60 * 60);
-      const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+      const baseUrl = process.env.AUTH_URL || process.env.NEXTAUTH_URL || "http://localhost:3000";
       const resetUrl = `${baseUrl}/reset-password?token=${token}`;
 
+      // Store only the SHA-256 hash — the raw token never persists.
       await prisma.passwordReset.create({
-        data: { userId: user.id, token, expires },
+        data: { userId: user.id, token: hashToken(token), expires },
       });
-
-      console.log(`[DEV] Password reset link: ${resetUrl}`);
 
       // SMS with reset link (if phone registered)
       if (user.phone) {
@@ -41,6 +55,16 @@ export async function POST(req: NextRequest) {
 
       // In-system notification
       notifyPasswordResetRequested(user.id).catch(() => {});
+
+      await prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          action: "auth.password_reset.requested",
+          resource: "auth",
+          details: "Password reset link issued",
+          ipAddress: ip,
+        },
+      }).catch(() => {});
     }
 
     return NextResponse.json({

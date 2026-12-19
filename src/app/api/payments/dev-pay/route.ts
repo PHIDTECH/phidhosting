@@ -11,7 +11,7 @@ const schema = z.object({ invoiceId: z.string().min(1) });
  * Disabled automatically once SELCOM_API_KEY is configured.
  */
 export async function POST(req: NextRequest) {
-  if (process.env.SELCOM_API_KEY) {
+  if (process.env.NODE_ENV === "production" || process.env.SELCOM_API_KEY) {
     return NextResponse.json({ error: "Not available" }, { status: 404 });
   }
 

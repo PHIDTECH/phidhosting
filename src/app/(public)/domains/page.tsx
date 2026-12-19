@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { Suspense, useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Search, CheckCircle2, XCircle, Loader2, ArrowRight, Globe,
@@ -35,6 +35,14 @@ interface CheckResult {
 }
 
 export default function DomainsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DomainsPageInner />
+    </Suspense>
+  );
+}
+
+function DomainsPageInner() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get("search") || "";
 

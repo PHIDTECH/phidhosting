@@ -3,9 +3,32 @@ import { prisma } from "@/lib/prisma";
 import { notifyPaymentReceived } from "@/lib/notifications";
 import { sendSms } from "@/lib/sms";
 import { provisionOrder } from "@/lib/provisioning";
+import { querySelcomOrder } from "@/lib/selcom";
 
+/**
+ * Selcom payment webhook.
+ *
+ * Security: the callback body is NEVER trusted on its own. A payment is only
+ * credited when BOTH hold:
+ *   1. If SELCOM_WEBHOOK_SECRET is configured, the caller must present it as
+ *      ?secret=… (the URL registered with Selcom includes it).
+ *   2. The order's payment_status is verified server-side against Selcom's
+ *      order-status API (checkout/order-status) — a spoofed body alone can
+ *      never mark a payment COMPLETED.
+ *
+ * Dev escape hatch: when Selcom credentials are not configured at all, the
+ * callback only runs when SELCOM_ALLOW_UNVERIFIED_CALLBACK=true is set.
+ */
 export async function POST(req: NextRequest) {
   try {
+    const webhookSecret = process.env.SELCOM_WEBHOOK_SECRET;
+    if (webhookSecret) {
+      const presented = new URL(req.url).searchParams.get("secret");
+      if (presented !== webhookSecret) {
+        return NextResponse.json({ result: "FAIL", message: "Unauthorized" }, { status: 401 });
+      }
+    }
+
     const body = await req.json() as {
       order_id?: string;
       reference?: string;
@@ -17,10 +40,6 @@ export async function POST(req: NextRequest) {
     };
 
     const orderId = body.order_id ?? body.reference;
-    const isSuccess =
-      body.resultcode === "000" ||
-      body.result === "SUCCESS" ||
-      body.payment_status === "COMPLETED";
 
     if (!orderId) {
       return NextResponse.json({ result: "FAIL", message: "Missing order_id" }, { status: 400 });
@@ -38,12 +57,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ result: "FAIL", message: "Payment not found" }, { status: 404 });
     }
 
+    // Idempotent: already credited — acknowledge and stop.
     if (payment.status === "COMPLETED") {
       return NextResponse.json({ result: "SUCCESS" });
     }
 
-    if (isSuccess) {
-      const paidAmount = body.amount ?? payment.amount;
+    const selcomConfigured = !!(process.env.SELCOM_API_KEY && process.env.SELCOM_API_SECRET);
+    const allowUnverified = !selcomConfigured && process.env.SELCOM_ALLOW_UNVERIFIED_CALLBACK === "true";
+
+    let verified: boolean;
+    if (allowUnverified) {
+      verified =
+        body.resultcode === "000" ||
+        body.result === "SUCCESS" ||
+        body.payment_status === "COMPLETED";
+    } else {
+      // Authoritative server-side verification — never trust the posted flags.
+      const status = await querySelcomOrder(orderId);
+      if (!status.success) {
+        console.error(`[Selcom callback] order-status check failed for ${orderId}: ${status.error}`);
+        return NextResponse.json({ result: "FAIL", message: "Verification failed" }, { status: 502 });
+      }
+      verified = status.status === "COMPLETED";
+    }
+
+    if (verified) {
+      // Credit the recorded invoice amount — never an amount from the request body.
+      const paidAmount = payment.amount;
       const newAmountPaid = payment.invoice.amountPaid + paidAmount;
       const fullyPaid = newAmountPaid >= payment.invoice.total;
 
@@ -71,6 +111,16 @@ export async function POST(req: NextRequest) {
           currency: payment.currency,
           reference: orderId,
           rawResponse: JSON.stringify(body),
+        },
+      });
+
+      // Audit trail
+      await prisma.auditLog.create({
+        data: {
+          action: "payment.verified",
+          resource: "Payment",
+          resourceId: payment.id,
+          details: `Selcom payment ${orderId} verified and credited (${payment.currency} ${paidAmount})`,
         },
       });
 

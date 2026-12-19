@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -43,6 +43,14 @@ const whyUs = [
 ];
 
 export default function HostingPage() {
+  return (
+    <Suspense fallback={null}>
+      <HostingPageInner />
+    </Suspense>
+  );
+}
+
+function HostingPageInner() {
   const searchParams = useSearchParams();
   const highlightPlan = searchParams.get("plan");
 

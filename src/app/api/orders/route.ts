@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { rateLimit } from "@/lib/rate-limit";
 
 const itemSchema = z.object({
   type: z.enum(["HOSTING", "EMAIL", "DOMAIN"]),
@@ -20,6 +21,9 @@ export async function POST(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    if (!rateLimit(`orders:${session.user.id}`, 20, 60 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
 
     const { items } = schema.parse(await req.json());
 

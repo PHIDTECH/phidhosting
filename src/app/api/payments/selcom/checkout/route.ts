@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createSelcomOrder } from "@/lib/selcom";
+import { rateLimit } from "@/lib/rate-limit";
 import { z } from "zod";
 import crypto from "crypto";
 
@@ -13,6 +14,9 @@ export async function POST(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    if (!rateLimit(`checkout:${session.user.id}`, 15, 60 * 60 * 1000).allowed) {
+      return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
+    }
 
     const body = await req.json();
     const { invoiceId } = schema.parse(body);
@@ -38,7 +42,7 @@ export async function POST(req: NextRequest) {
     const remaining = invoice.total - invoice.amountPaid;
     if (remaining <= 0) return NextResponse.json({ error: "Invoice is already paid." }, { status: 400 });
 
-    const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+    const baseUrl = process.env.AUTH_URL || process.env.NEXTAUTH_URL || "http://localhost:3000";
     const merchantTxId = `PH-${invoice.invoiceNumber}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
     // Record a pending payment
@@ -64,7 +68,7 @@ export async function POST(req: NextRequest) {
       invoiceId: invoice.id,
       cancelUrl: `${baseUrl}/dashboard/invoices?payment=cancelled`,
       redirectUrl: `${baseUrl}/dashboard/invoices?payment=success&ref=${merchantTxId}`,
-      webhookUrl: `${baseUrl}/api/payments/selcom/callback`,
+      webhookUrl: `${baseUrl}/api/payments/selcom/callback${process.env.SELCOM_WEBHOOK_SECRET ? `?secret=${process.env.SELCOM_WEBHOOK_SECRET}` : ""}`,
     });
 
     if (!result.success) {

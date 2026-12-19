@@ -28,6 +28,7 @@ model User {
   status            String    @default("ACTIVE")
   twoFactorEnabled  Boolean   @default(false)
   twoFactorSecret   String?
+  passwordChangedAt DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -198,6 +199,7 @@ model HostingPackage {
 
   pricing         HostingPackagePrice[]
   hostingAccounts HostingAccount[]
+  whmPackageMapping WhmPackageMapping?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -332,6 +334,12 @@ model HostingServer {
 
   packages        HostingPackage[]
   hostingAccounts HostingAccount[]
+
+  whmConfig        WhmServerConfig?
+  packageMappings  WhmPackageMapping[]
+  automationSetting AutomationSetting?
+  monitorRecords   ServerMonitorRecord[]
+  whmApiLogs       WhmApiLog[]
 
   @@map("hosting_servers")
 }
@@ -918,3 +926,120 @@ model SmsLog {
 // ServerStatus:     ACTIVE | MAINTENANCE | OFFLINE
 // CouponType:       PERCENTAGE | FIXED
 // PageStatus:       DRAFT | PUBLISHED | ARCHIVED
+
+// ============================================================
+// WHM/cPANEL INTEGRATION — NEW MODELS
+// ============================================================
+
+// Secure WHM server configuration (credentials stored encrypted)
+model WhmServerConfig {
+  id                    String   @id @default(cuid())
+  serverId              String   @unique
+  server                HostingServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  whmApiUrl             String
+  whmPort               Int      @default(2087)
+  whmUsername           String
+  encryptedApiToken     String
+  verifySsl             Boolean  @default(true)
+  connectionStatus      String   @default("UNKNOWN")
+  lastTestedAt          DateTime?
+  lastSuccessAt         DateTime?
+  lastError             String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  createdBy             String?
+
+  @@map("whm_server_configs")
+}
+
+// WHM package mapping: local HostingPackage → WHM plan name
+model WhmPackageMapping {
+  id                    String   @id @default(cuid())
+  hostingPackageId      String   @unique
+  hostingPackage        HostingPackage @relation(fields: [hostingPackageId], references: [id], onDelete: Cascade)
+  serverId              String
+  server                HostingServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  whmPackageName        String
+  whmPackageExists      Boolean  @default(false)
+  lastVerifiedAt        DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@map("whm_package_mappings")
+}
+
+// Automation settings for the WHM/hosting lifecycle
+model AutomationSetting {
+  id                           String   @id @default(cuid())
+  serverId                     String   @unique
+  server                       HostingServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+
+  // Lifecycle toggles
+  autoCreateOnPayment          Boolean  @default(true)
+  autoSuspendOnExpiry          Boolean  @default(true)
+  autoUnsuspendOnPayment       Boolean  @default(true)
+  autoTerminateAfterGrace      Boolean  @default(false)
+
+  // Notification toggles
+  sendCredentialsEmail         Boolean  @default(true)
+  notifyProvisioningSuccess    Boolean  @default(true)
+  notifyProvisioningFailure    Boolean  @default(true)
+  notifySuspension             Boolean  @default(true)
+  notifyReactivation           Boolean  @default(true)
+  notifyRenewal                Boolean  @default(true)
+  notifyPaymentConfirmation    Boolean  @default(true)
+  notifyExpiryReminder         Boolean  @default(true)
+  notifyTerminationWarning     Boolean  @default(true)
+
+  // Timing (days)
+  expiryGracePeriodDays        Int      @default(7)
+  terminationGracePeriodDays   Int      @default(30)
+  renewalReminderDays          Int      @default(14)
+  terminationWarningDays       Int      @default(7)
+
+  // Retry settings
+  maxProvisioningRetries       Int      @default(3)
+
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  @@map("automation_settings")
+}
+
+// Server monitoring snapshots
+model ServerMonitorRecord {
+  id                    String   @id @default(cuid())
+  serverId              String
+  server                HostingServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  status                String   @default("UNKNOWN")
+  cpuUsagePct           Float?
+  ramUsedMB             Float?
+  ramTotalMB            Float?
+  diskUsedGB            Float?
+  diskTotalGB           Float?
+  activeAccounts        Int?
+  suspendedAccounts     Int?
+  terminatedAccounts    Int?
+  rawData               String?
+  checkedAt             DateTime @default(now())
+
+  @@map("server_monitor_records")
+}
+
+// WHM API connection logs
+model WhmApiLog {
+  id                    String   @id @default(cuid())
+  serverId              String
+  server                HostingServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  operation             String
+  requestStatus         String   @default("PENDING")
+  responseStatus        String?
+  durationMs            Int?
+  errorMessage          String?
+  relatedOrderId        String?
+  relatedUserId         String?
+  performedBy           String?
+  createdAt             DateTime @default(now())
+
+  @@map("whm_api_logs")
+}
