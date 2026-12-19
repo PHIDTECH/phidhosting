@@ -9,7 +9,10 @@ const schema = z.object({
   name: z.string().min(2).max(100),
   slug: z.string().min(2).max(50).regex(/^[a-z0-9-]+$/, "Lowercase letters, numbers and dashes only"),
   type: z.string().min(2).max(50),
-  apiEndpoint: z.string().trim().url().optional().or(z.literal("")),
+  apiEndpoint: z.preprocess(
+    (v) => typeof v === "string" && v.trim() && !/^https?:\/\//i.test(v.trim()) ? `https://${v.trim()}` : v,
+    z.string().trim().url("Enter a full URL like https://spaceship.dev/api/v1").optional().or(z.literal(""))
+  ),
   isActive: z.boolean().default(true),
   isSandbox: z.boolean().default(true),
   supportsTransfer: z.boolean().default(true),

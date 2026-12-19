@@ -10,7 +10,10 @@ const schema = z.object({
   name: z.string().min(2).max(100),
   hostname: z.string().min(3).max(255),
   ipAddress: z.string().max(45).optional().or(z.literal("")),
-  apiUrl: z.string().trim().url().optional().or(z.literal("")),
+  apiUrl: z.preprocess(
+    (v) => typeof v === "string" && v.trim() && !/^https?:\/\//i.test(v.trim()) ? `https://${v.trim()}` : v,
+    z.string().trim().url("Enter a full URL like https://host.example.com").optional().or(z.literal(""))
+  ),
   username: z.string().max(100).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "MAINTENANCE", "OFFLINE"]).default("ACTIVE"),
   isSandbox: z.boolean().default(true),
