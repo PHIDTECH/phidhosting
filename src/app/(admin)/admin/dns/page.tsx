@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Database, Globe, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddRegistrarForm } from "./AddRegistrarForm";
+import { maskSecret } from "@/lib/crypto";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -92,6 +93,12 @@ export default async function AdminDnsPage({
                   </div>
                   {r.apiEndpoint && (
                     <p className="text-xs text-slate-400 font-mono truncate">{r.apiEndpoint}</p>
+                  )}
+                  {r.apiKey && (
+                    <p className="text-xs text-slate-400 font-mono truncate">key: {maskSecret(r.apiKey)}</p>
+                  )}
+                  {r.apiSecretEnc && (
+                    <p className="text-xs text-slate-400">secret: •••••••• stored</p>
                   )}
                 </CardContent>
               </Card>

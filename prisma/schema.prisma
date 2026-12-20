@@ -300,6 +300,8 @@ model Registrar {
   slug            String   @unique
   type            String
   apiEndpoint     String?
+  apiKey          String?
+  apiSecretEnc    String?
   isActive        Boolean  @default(true)
   isSandbox       Boolean  @default(true)
   supportsTransfer Boolean @default(true)

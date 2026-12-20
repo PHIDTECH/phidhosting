@@ -19,6 +19,8 @@ export function AddRegistrarForm() {
     slug: "",
     type: "api",
     apiEndpoint: "",
+    apiKey: "",
+    apiSecret: "",
     isActive: true,
     isSandbox: true,
     supportsTransfer: true,
@@ -40,7 +42,7 @@ export function AddRegistrarForm() {
       if (!res.ok) {
         setError(data.error || "Failed to add registrar.");
       } else {
-        setForm({ name: "", slug: "", type: "api", apiEndpoint: "", isActive: true, isSandbox: true, supportsTransfer: true, supportsDns: false, notes: "" });
+        setForm({ name: "", slug: "", type: "api", apiEndpoint: "", apiKey: "", apiSecret: "", isActive: true, isSandbox: true, supportsTransfer: true, supportsDns: false, notes: "" });
         setOpen(false);
         router.refresh();
       }
@@ -87,6 +89,8 @@ export function AddRegistrarForm() {
               </select>
             </div>
             <Input label="API endpoint" placeholder="https://spaceship.dev/api/v1" value={form.apiEndpoint} onChange={(e) => setForm((p) => ({ ...p, apiEndpoint: e.target.value }))} />
+            <Input label="API key" placeholder="3SA3B7MEUUVIU3UKGJIAGXT" value={form.apiKey} onChange={(e) => setForm((p) => ({ ...p, apiKey: e.target.value }))} />
+            <Input label="API secret" type="password" placeholder="Leave blank to keep existing" value={form.apiSecret} onChange={(e) => setForm((p) => ({ ...p, apiSecret: e.target.value }))} autoComplete="new-password" />
           </div>
 
           <div className="flex flex-wrap gap-6">
@@ -114,7 +118,7 @@ export function AddRegistrarForm() {
           </div>
 
           <p className="text-xs text-slate-400">
-            Registrar API credentials live in .env (e.g. SPACESHIP_API_KEY / SPACESHIP_API_SECRET).
+            Credentials are stored encrypted and shown masked. Saving with an existing slug updates that registrar — a blank API secret keeps the stored one.
           </p>
 
           <div className="flex gap-3">

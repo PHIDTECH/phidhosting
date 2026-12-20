@@ -22,6 +22,11 @@ import {
   createMailbox,
   setMailboxActive,
 } from "@/lib/mailcow";
+import {
+  saveContact,
+  registerDomain,
+  getAsyncOperation,
+} from "@/lib/spaceship";
 
 function generateUsername(domain: string): string {
   const base = domain.split(".")[0].replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 8) || "user";
@@ -282,9 +287,101 @@ export async function processProvisioningJob(jobId: string) {
       }
 
       case "DOMAIN_REGISTER": {
-        const payload = JSON.parse(job.payload ?? "{}") as { domain?: string };
-        await log(jobId, "warn", `Registrar API not implemented — ${payload.domain} requires manual registration`);
-        return done(`Domain ${payload.domain} queued for manual registrar action`);
+        const payload = JSON.parse(job.payload ?? "{}") as { domain?: string; extensionId?: string };
+        if (!payload.domain) return fail("No domain in job payload");
+
+        const order = await prisma.order.findUnique({
+          where: { id: job.orderId ?? "" },
+          include: { user: { include: { profile: true } } },
+        });
+        if (!order) return fail("Order not found for domain registration");
+
+        const user = order.user;
+        const profile = user.profile;
+
+        // Spaceship requires full registrant contact details.
+        if (!profile?.address1 || !profile.city || !profile.postalCode || !user.phone) {
+          await log(jobId, "warn", `Customer profile incomplete for ${payload.domain} — needs address/city/postal/phone`);
+          return done(`Domain ${payload.domain} queued — customer contact profile incomplete, manual registration required`);
+        }
+
+        const [firstName, ...rest] = (user.name ?? "Customer").trim().split(/\s+/);
+        const digits = user.phone.replace(/\D/g, "");
+        const local = digits.startsWith("255") ? digits : digits.startsWith("0") ? "255" + digits.slice(1) : digits;
+        const phone = `+${local.slice(0, 3)}.${local.slice(3)}`;
+
+        const contact = await saveContact({
+          firstName,
+          lastName: rest.join(" ") || "Customer",
+          organization: profile.companyName ?? undefined,
+          email: user.email,
+          address1: profile.address1,
+          city: profile.city,
+          country: profile.country || "TZ",
+          stateProvince: profile.state ?? undefined,
+          postalCode: profile.postalCode,
+          phone,
+        });
+        if (!contact.success || !contact.contactId) {
+          return fail(contact.error ?? "Spaceship contact save failed");
+        }
+
+        const reg = await registerDomain(payload.domain, {
+          years: 1,
+          contactId: contact.contactId,
+          autoRenew: true,
+        });
+        if (!reg.success) return fail(reg.error ?? "Spaceship registration request failed");
+
+        // Registration is async — poll the operation briefly.
+        let status = "pending";
+        for (let i = 0; i < 6 && status === "pending" && reg.operationId; i++) {
+          await new Promise((r) => setTimeout(r, 8000));
+          const op = await getAsyncOperation(reg.operationId);
+          if (op.success) status = op.status ?? "pending";
+          else break;
+        }
+        if (status === "failed") {
+          return fail(`Spaceship registration operation failed (op ${reg.operationId})`);
+        }
+
+        const registrar = await prisma.registrar.findUnique({
+          where: { slug: "spaceship" },
+          select: { id: true },
+        });
+        const now = new Date();
+        const expiry = new Date(now);
+        expiry.setFullYear(expiry.getFullYear() + 1);
+        const domainStatus = status === "success" ? "ACTIVE" : "PENDING";
+
+        await prisma.domain.upsert({
+          where: { domainName: payload.domain },
+          update: {
+            status: domainStatus,
+            registrarId: registrar?.id,
+            notes: `Spaceship registration op ${reg.operationId ?? "n/a"} (${status})`,
+          },
+          create: {
+            userId: order.userId,
+            domainName: payload.domain,
+            tld: "." + payload.domain.split(".").slice(1).join("."),
+            extensionId: payload.extensionId ?? undefined,
+            registrarId: registrar?.id,
+            status: domainStatus,
+            registrationDate: now,
+            expiryDate: expiry,
+            autoRenew: true,
+            privacyProtection: true,
+            registrantEmail: user.email,
+            registrantName: user.name,
+            notes: `Registered via Spaceship (operation ${reg.operationId ?? "n/a"}, status ${status})`,
+          },
+        });
+
+        if (status === "pending") {
+          return done(`Domain ${payload.domain} registration submitted — Spaceship op ${reg.operationId} still processing`);
+        }
+        return done(`Domain ${payload.domain} registered via Spaceship`);
       }
 
       default:

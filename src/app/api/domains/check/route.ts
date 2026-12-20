@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { checkDomainAvailability } from "@/lib/spaceship";
 
 export async function GET(req: NextRequest) {
   if (!rateLimit(`domcheck:${clientIp(req)}`, 60, 5 * 60 * 1000).allowed) {
@@ -50,9 +51,16 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const isSandbox = process.env.SPACESHIP_SANDBOX === "true" || !process.env.SPACESHIP_API_KEY;
+    const availability = await checkDomainAvailability(domain);
 
-    if (isSandbox) {
+    if (!availability.success) {
+      return NextResponse.json(
+        { error: "Registrar availability check failed. Please try again." },
+        { status: 502 }
+      );
+    }
+
+    if (availability.sandbox) {
       const simulatedTaken = ["google", "facebook", "microsoft", "apple", "amazon"].includes(sld);
       return NextResponse.json({
         domain,
@@ -74,13 +82,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       domain,
       tld,
-      available: true,
+      available: availability.available,
       supported: true,
       sandbox: false,
+      premium: availability.premium,
       registrationPrice: extension.registrationPrice,
       renewalPrice: extension.renewalPrice,
       transferPrice: extension.transferPrice,
       currency: extension.currency,
+      eligibilityReq: extension.eligibilityReq,
+      message: availability.available
+        ? availability.premium ? "Available at premium pricing." : "Domain is available."
+        : "This domain is already taken.",
     });
   } catch (error) {
     console.error("Domain check error:", error);
