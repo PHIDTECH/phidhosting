@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { checkDomainAvailability } from "@/lib/spaceship";
+import { checkTzDomain, isTzDomain } from "@/lib/rodline";
 
 export async function GET(req: NextRequest) {
   if (!rateLimit(`domcheck:${clientIp(req)}`, 60, 5 * 60 * 1000).allowed) {
@@ -48,6 +49,38 @@ export async function GET(req: NextRequest) {
         supported: true,
         taken: true,
         message: "This domain is already registered.",
+      });
+    }
+
+    // Route .tz domains to RodLine, all others to Spaceship
+    if (isTzDomain(domain)) {
+      const availability = await checkTzDomain(domain, 1);
+      if (!availability.success) {
+        return NextResponse.json(
+          { error: "Registrar availability check failed. Please try again." },
+          { status: 502 }
+        );
+      }
+      if (!availability.registrable) {
+        return NextResponse.json({
+          domain, tld, available: false, supported: false,
+          message: "This domain extension cannot be registered through our system.",
+        });
+      }
+      return NextResponse.json({
+        domain,
+        tld,
+        available: availability.available,
+        supported: true,
+        sandbox: (availability as { sandbox?: boolean }).sandbox ?? false,
+        registrationPrice: extension.registrationPrice,
+        renewalPrice: extension.renewalPrice,
+        transferPrice: extension.transferPrice,
+        currency: extension.currency,
+        eligibilityReq: extension.eligibilityReq,
+        message: availability.available
+          ? "Domain is available."
+          : "This domain is already taken.",
       });
     }
 

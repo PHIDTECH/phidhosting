@@ -27,6 +27,7 @@ import {
   registerDomain,
   getAsyncOperation,
 } from "@/lib/spaceship";
+import { isTzDomain, registerTzDomain } from "@/lib/rodline";
 
 function generateUsername(domain: string): string {
   const base = domain.split(".")[0].replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 8) || "user";
@@ -310,6 +311,66 @@ export async function processProvisioningJob(jobId: string) {
         const local = digits.startsWith("255") ? digits : digits.startsWith("0") ? "255" + digits.slice(1) : digits;
         const phone = `+${local.slice(0, 3)}.${local.slice(3)}`;
 
+        const tld = "." + payload.domain.split(".").slice(1).join(".");
+        const now = new Date();
+        const expiry = new Date(now);
+        expiry.setFullYear(expiry.getFullYear() + 1);
+
+        // ── RodLine path for .tz domains ──────────────────────────────────
+        if (isTzDomain(payload.domain)) {
+          const rodlineContact = profile?.address1 ? {
+            firstname: firstName,
+            lastname: rest.join(" ") || "Customer",
+            companyname: profile.companyName ?? undefined,
+            email: user.email,
+            address1: profile.address1,
+            city: profile.city,
+            country: profile.country || "TZ",
+            state: profile.state ?? undefined,
+            postcode: profile.postalCode ?? undefined,
+            phonenumber: phone,
+          } : undefined;
+
+          const reg = await registerTzDomain(payload.domain, {
+            years: 1,
+            contact: rodlineContact,
+            idempotencyKey: `order-${job.orderId}-${payload.domain}`,
+          });
+          if (!reg.success) return fail(reg.error ?? "RodLine registration failed");
+
+          const rodlineRegistrar = await prisma.registrar.findUnique({
+            where: { slug: "rodline" }, select: { id: true },
+          });
+          const domainStatus = reg.registrationStatus === "registered" ? "ACTIVE" : "PENDING";
+
+          await prisma.domain.upsert({
+            where: { domainName: payload.domain },
+            update: { status: domainStatus, registrarId: rodlineRegistrar?.id,
+              notes: `RodLine order ${reg.orderId ?? "n/a"} (${reg.registrationStatus})` },
+            create: {
+              userId: order.userId,
+              domainName: payload.domain,
+              tld,
+              extensionId: payload.extensionId ?? undefined,
+              registrarId: rodlineRegistrar?.id,
+              status: domainStatus,
+              registrationDate: now,
+              expiryDate: expiry,
+              autoRenew: false,
+              privacyProtection: false,
+              registrantEmail: user.email,
+              registrantName: user.name,
+              notes: `Registered via RodLine (order ${reg.orderId ?? "n/a"}, ${reg.registrationStatus})`,
+            },
+          });
+
+          if (domainStatus === "PENDING") {
+            return done(`Domain ${payload.domain} registration submitted via RodLine — pending registry confirmation`);
+          }
+          return done(`Domain ${payload.domain} registered via RodLine`);
+        }
+
+        // ── Spaceship path for all other TLDs ────────────────────────────
         const contact = await saveContact({
           firstName,
           lastName: rest.join(" ") || "Customer",
@@ -349,9 +410,6 @@ export async function processProvisioningJob(jobId: string) {
           where: { slug: "spaceship" },
           select: { id: true },
         });
-        const now = new Date();
-        const expiry = new Date(now);
-        expiry.setFullYear(expiry.getFullYear() + 1);
         const domainStatus = status === "success" ? "ACTIVE" : "PENDING";
 
         await prisma.domain.upsert({
@@ -364,7 +422,7 @@ export async function processProvisioningJob(jobId: string) {
           create: {
             userId: order.userId,
             domainName: payload.domain,
-            tld: "." + payload.domain.split(".").slice(1).join("."),
+            tld,
             extensionId: payload.extensionId ?? undefined,
             registrarId: registrar?.id,
             status: domainStatus,
