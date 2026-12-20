@@ -5,6 +5,7 @@ import { Settings } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Metadata } from "next";
 import { SettingsForm } from "./SettingsForm";
+import { ProfileCard } from "./ProfileCard";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -16,9 +17,15 @@ export default async function AdminSettingsPage() {
     redirect("/admin");
   }
 
-  const settings = await prisma.systemSetting.findMany({
-    orderBy: [{ group: "asc" }, { key: "asc" }],
-  });
+  const [settings, me] = await Promise.all([
+    prisma.systemSetting.findMany({
+      orderBy: [{ group: "asc" }, { key: "asc" }],
+    }),
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { name: true, email: true },
+    }),
+  ]);
 
   const groups = Array.from(new Set(settings.map(s => s.group)));
 
@@ -30,6 +37,8 @@ export default async function AdminSettingsPage() {
           {settings.length} setting{settings.length !== 1 ? "s" : ""} across {groups.length} group{groups.length !== 1 ? "s" : ""}.
         </p>
       </div>
+
+      <ProfileCard initialName={me?.name ?? ""} initialEmail={me?.email ?? session.user.email ?? ""} />
 
       {settings.length === 0 ? (
         <Card>
