@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { encryptSecret } from "@/lib/crypto";
 
 const ALLOWED_ROLES = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
 
@@ -15,6 +16,10 @@ const schema = z.object({
     z.string().trim().url("Enter a full URL like https://host.example.com").optional().or(z.literal(""))
   ),
   username: z.string().max(100).optional().or(z.literal("")),
+  // WHM API token (optional — stored encrypted in WhmServerConfig)
+  apiToken: z.string().max(2000).optional().or(z.literal("")),
+  // Mailcow API key (optional — stored encrypted in server notes for now)
+  mailApiKey: z.string().max(2000).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "MAINTENANCE", "OFFLINE"]).default("ACTIVE"),
   isSandbox: z.boolean().default(true),
   maxAccounts: z.coerce.number().int().positive().optional(),
@@ -30,7 +35,7 @@ export async function POST(req: NextRequest) {
     }
 
     const data = schema.parse(await req.json());
-    const { kind, ...fields } = data;
+    const { kind, apiToken, mailApiKey, ...fields } = data;
 
     const clean = {
       name: fields.name,
@@ -41,24 +46,78 @@ export async function POST(req: NextRequest) {
       notes: fields.notes || null,
     };
 
-    const server = kind === "hosting"
-      ? await prisma.hostingServer.create({
+    if (kind === "hosting") {
+      const server = await prisma.hostingServer.create({
+        data: {
+          ...clean,
+          ipAddress: fields.ipAddress || null,
+          username: fields.username || null,
+          maxAccounts: fields.maxAccounts ?? null,
+        },
+      });
+
+      // Store WHM API token encrypted in WhmServerConfig if provided
+      if (apiToken && fields.apiUrl && fields.username) {
+        const encryptedApiToken = encryptSecret(apiToken);
+        // Parse port from URL if present, default 2087
+        let whmPort = 2087;
+        try {
+          const u = new URL(fields.apiUrl);
+          if (u.port) whmPort = parseInt(u.port, 10);
+        } catch { /* use default */ }
+
+        await prisma.whmServerConfig.create({
           data: {
-            ...clean,
-            ipAddress: fields.ipAddress || null,
-            username: fields.username || null,
-            maxAccounts: fields.maxAccounts ?? null,
+            serverId: server.id,
+            whmApiUrl: fields.apiUrl,
+            whmPort,
+            whmUsername: fields.username,
+            encryptedApiToken,
+            verifySsl: true,
+            connectionStatus: "UNKNOWN",
+            createdBy: session.user.id,
           },
-        })
-      : await prisma.mailServer.create({ data: clean });
+        });
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          userId: session.user.id,
+          action: "server.create.hosting",
+          resource: "HostingServer",
+          resourceId: server.id,
+          details: `Added WHM server ${fields.hostname}${apiToken ? " with API token" : ""}`,
+        },
+      });
+
+      return NextResponse.json({ success: true, server }, { status: 201 });
+    }
+
+    // Mail server
+    const server = await prisma.mailServer.create({
+      data: {
+        ...clean,
+        // Store Mailcow API key in notes if no dedicated field, or ignore for now
+      },
+    });
+
+    // If Mailcow API key provided, store encrypted in notes temporarily
+    // (a dedicated MailServerConfig can be added later)
+    if (mailApiKey) {
+      const encryptedKey = encryptSecret(mailApiKey);
+      await prisma.mailServer.update({
+        where: { id: server.id },
+        data: { notes: `enc:${encryptedKey}` },
+      });
+    }
 
     await prisma.auditLog.create({
       data: {
         userId: session.user.id,
-        action: `server.create.${kind}`,
-        resource: kind === "hosting" ? "HostingServer" : "MailServer",
+        action: "server.create.mail",
+        resource: "MailServer",
         resourceId: server.id,
-        details: `Added ${kind === "hosting" ? "WHM" : "Mailcow"} server ${fields.hostname}`,
+        details: `Added Mailcow server ${fields.hostname}`,
       },
     });
 
