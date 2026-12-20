@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
     }
 
     const subtotal = resolved.reduce((s, i) => s + i.unitPrice, 0);
-    const currency = resolved[0]?.currency ?? "USD";
+    const currency = resolved[0]?.currency ?? "TZS";
     const suffix = Date.now().toString(36).toUpperCase();
 
     const order = await prisma.order.create({

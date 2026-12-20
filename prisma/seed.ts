@@ -236,7 +236,7 @@ async function main() {
     { key: "company.email", value: "info@phidhosting.com", group: "general", isPublic: true, label: "Company Email" },
     { key: "company.phone", value: "+255 XXX XXX XXX", group: "general", isPublic: true, label: "Company Phone" },
     { key: "company.address", value: "Dar es Salaam, Tanzania", group: "general", isPublic: true, label: "Company Address" },
-    { key: "currency.default", value: "USD", group: "billing", isPublic: true, label: "Default Currency" },
+    { key: "currency.default", value: "TZS", group: "billing", isPublic: true, label: "Default Currency" },
     { key: "invoice.due_days", value: "7", group: "billing", isPublic: false, label: "Invoice Due Days" },
     { key: "grace.period_days", value: "7", group: "billing", isPublic: false, label: "Grace Period Days" },
     { key: "domain.renewal_reminder_days", value: "30,14,7,3", group: "domains", isPublic: false, label: "Renewal Reminder Days" },

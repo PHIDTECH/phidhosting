@@ -87,8 +87,8 @@ function CheckoutInner() {
 
   const total = items.reduce((s, i) => s + i.price, 0);
   const currency = type === "domain"
-    ? domainInfos[0]?.currency ?? "USD"
-    : pkg?.pricing.find((p) => p.billingPeriod === period)?.currency ?? "USD";
+    ? domainInfos[0]?.currency ?? "TZS"
+    : pkg?.pricing.find((p) => p.billingPeriod === period)?.currency ?? "TZS";
 
   const canSubmit =
     items.length > 0 && !loading &&

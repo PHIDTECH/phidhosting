@@ -187,7 +187,7 @@ function DomainsPageInner() {
                         <div className="flex items-center gap-4 shrink-0">
                           <div className="text-right hidden sm:block">
                             <p className="font-bold text-slate-900">
-                              {formatCurrency(r.registrationPrice, r.currency || "USD")}
+                              {formatCurrency(r.registrationPrice, r.currency || "TZS")}
                             </p>
                             <p className="text-xs text-slate-400">/year</p>
                           </div>
@@ -250,7 +250,7 @@ function DomainsPageInner() {
                   <p className="text-xs text-slate-500 mt-0.5">{ext.desc}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-slate-900">{formatCurrency(ext.price, "USD")}</p>
+                  <p className="font-bold text-slate-900">{formatCurrency(ext.price, "TZS")}</p>
                   <p className="text-xs text-slate-400">/year registration</p>
                 </div>
               </div>
@@ -258,7 +258,7 @@ function DomainsPageInner() {
           </div>
 
           <p className="text-center text-xs text-slate-400 mt-8">
-            Prices shown in USD. Renewal prices may vary. Local TZ domains may have eligibility requirements.
+            Prices shown in TZS. Renewal prices may vary. Local TZ domains may have eligibility requirements.
           </p>
         </div>
       </section>
