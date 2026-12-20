@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Database, Globe, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AddRegistrarForm } from "./AddRegistrarForm";
+import { AddRegistrarForm, EditRegistrarButton } from "./AddRegistrarForm";
 import { maskSecret } from "@/lib/crypto";
 import { format } from "date-fns";
 import type { Metadata } from "next";
@@ -78,30 +78,49 @@ export default async function AdminDnsPage({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {registrars.map((r) => (
-              <Card key={r.id}>
-                <CardContent className="p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">{r.name}</span>
-                    <span className={r.isActive ? "badge-green" : "badge-gray"}>{r.isActive ? "Active" : "Inactive"}</span>
-                  </div>
-                  <p className="text-xs text-slate-500">{r.type} &mdash; {r.isSandbox ? "Sandbox mode" : "Production"}</p>
-                  <div className="text-xs text-slate-600 space-y-0.5">
-                    <p>{r._count.extensions} TLD{r._count.extensions !== 1 ? "s" : ""} supported</p>
-                    <p>{r._count.domains} domain{r._count.domains !== 1 ? "s" : ""} registered</p>
-                    {r.supportsTransfer && <p>✓ Domain transfers</p>}
-                    {r.supportsDns && <p>✓ DNS management API</p>}
-                  </div>
-                  {r.apiEndpoint && (
-                    <p className="text-xs text-slate-400 font-mono truncate">{r.apiEndpoint}</p>
-                  )}
-                  {r.apiKey && (
-                    <p className="text-xs text-slate-400 font-mono truncate">key: {maskSecret(r.apiKey)}</p>
-                  )}
-                  {r.apiSecretEnc && (
-                    <p className="text-xs text-slate-400">secret: •••••••• stored</p>
-                  )}
-                </CardContent>
-              </Card>
+              <div key={r.id}>
+                <Card>
+                  <CardContent className="p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900">{r.name}</span>
+                      <span className={r.isActive ? "badge-green" : "badge-gray"}>{r.isActive ? "Active" : "Inactive"}</span>
+                    </div>
+                    <p className="text-xs text-slate-500">{r.type} &mdash; {r.isSandbox ? "Sandbox mode" : "Production"}</p>
+                    <div className="text-xs text-slate-600 space-y-0.5">
+                      <p>{r._count.extensions} TLD{r._count.extensions !== 1 ? "s" : ""} supported</p>
+                      <p>{r._count.domains} domain{r._count.domains !== 1 ? "s" : ""} registered</p>
+                      {r.supportsTransfer && <p>✓ Domain transfers</p>}
+                      {r.supportsDns && <p>✓ DNS management API</p>}
+                    </div>
+                    {r.apiEndpoint && (
+                      <p className="text-xs text-slate-400 font-mono truncate">{r.apiEndpoint}</p>
+                    )}
+                    {r.apiKey && (
+                      <p className="text-xs text-slate-400 font-mono">key: {maskSecret(r.apiKey)}</p>
+                    )}
+                    {r.apiSecretEnc && (
+                      <p className="text-xs text-slate-400">secret: •••••••• stored</p>
+                    )}
+                    {["SUPER_ADMIN", "ADMIN"].includes(session.user.role) && (
+                      <div className="pt-1 border-t border-slate-100">
+                        <EditRegistrarButton registrar={{
+                          name: r.name,
+                          slug: r.slug,
+                          type: r.type,
+                          apiEndpoint: r.apiEndpoint ?? "",
+                          apiKey: r.apiKey ? maskSecret(r.apiKey) : "",
+                          hasSecret: Boolean(r.apiSecretEnc),
+                          isActive: r.isActive,
+                          isSandbox: r.isSandbox,
+                          supportsTransfer: r.supportsTransfer,
+                          supportsDns: r.supportsDns,
+                          notes: r.notes ?? "",
+                        }} />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             ))}
           </div>
         )}
