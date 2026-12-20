@@ -10,15 +10,15 @@ import { formatCurrency } from "@/lib/utils";
 import Link from "next/link";
 
 const ALL_TLDS = [
-  { tld: ".com", price: 12.99, desc: "Global standard" },
-  { tld: ".co.tz", price: 24.99, desc: "Tanzania identity" },
-  { tld: ".net", price: 11.99, desc: "Network services" },
-  { tld: ".org", price: 10.99, desc: "Organisations" },
-  { tld: ".or.tz", price: 24.99, desc: "TZ organisations" },
-  { tld: ".ac.tz", price: 24.99, desc: "Academic TZ" },
-  { tld: ".go.tz", price: 24.99, desc: "Government TZ" },
-  { tld: ".biz", price: 10.99, desc: "Business" },
-  { tld: ".info", price: 9.99, desc: "Information" },
+  { tld: ".com", desc: "Global standard" },
+  { tld: ".co.tz", desc: "Tanzania identity" },
+  { tld: ".net", desc: "Network services" },
+  { tld: ".org", desc: "Organisations" },
+  { tld: ".or.tz", desc: "TZ organisations" },
+  { tld: ".ac.tz", desc: "Academic TZ" },
+  { tld: ".go.tz", desc: "Government TZ" },
+  { tld: ".biz", desc: "Business" },
+  { tld: ".info", desc: "Information" },
 ];
 
 interface CheckResult {
@@ -51,6 +51,20 @@ function DomainsPageInner() {
   const [results, setResults] = useState<CheckResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [cart, setCart] = useState<string[]>([]);
+  const [extPrices, setExtPrices] = useState<Record<string, { price: number; currency: string }>>({});
+
+  useEffect(() => {
+    fetch("/api/domains/extensions")
+      .then((r) => r.json())
+      .then((d) => {
+        const map: Record<string, { price: number; currency: string }> = {};
+        for (const e of d.extensions ?? []) {
+          map[e.tld] = { price: e.registrationPrice, currency: e.currency };
+        }
+        setExtPrices(map);
+      })
+      .catch(() => {});
+  }, []);
 
   const checkDomain = useCallback(async (domain: string) => {
     const name = domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -250,7 +264,9 @@ function DomainsPageInner() {
                   <p className="text-xs text-slate-500 mt-0.5">{ext.desc}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-slate-900">{formatCurrency(ext.price, "TZS")}</p>
+                  <p className="font-bold text-slate-900">
+                    {extPrices[ext.tld] ? formatCurrency(extPrices[ext.tld].price, extPrices[ext.tld].currency) : "—"}
+                  </p>
                   <p className="text-xs text-slate-400">/year registration</p>
                 </div>
               </div>

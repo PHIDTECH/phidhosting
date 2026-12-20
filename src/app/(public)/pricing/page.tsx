@@ -5,6 +5,8 @@ import { Check, ArrowRight, Globe, Server, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
 
+export const revalidate = 3600;
+
 export const metadata: Metadata = {
   title: "Pricing — PHIDHOSTING",
   description: "Simple, transparent pricing for domains, web hosting and business email hosting in Tanzania.",

@@ -1,19 +1,36 @@
-import React from "react";
+"use client";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { formatCurrency } from "@/lib/utils";
 
 const extensions = [
-  { tld: ".com", price: "$12.99", desc: "Global standard" },
-  { tld: ".co.tz", price: "$24.99", desc: "Tanzania identity" },
-  { tld: ".net", price: "$11.99", desc: "Network services" },
-  { tld: ".org", price: "$10.99", desc: "Organisations" },
-  { tld: ".or.tz", price: "$24.99", desc: "TZ organisations" },
-  { tld: ".biz", price: "$10.99", desc: "Business" },
-  { tld: ".info", price: "$9.99", desc: "Information" },
-  { tld: ".ac.tz", price: "$24.99", desc: "Academic TZ" },
+  { tld: ".com", desc: "Global standard" },
+  { tld: ".co.tz", desc: "Tanzania identity" },
+  { tld: ".net", desc: "Network services" },
+  { tld: ".org", desc: "Organisations" },
+  { tld: ".or.tz", desc: "TZ organisations" },
+  { tld: ".biz", desc: "Business" },
+  { tld: ".info", desc: "Information" },
+  { tld: ".ac.tz", desc: "Academic TZ" },
 ];
 
 export function DomainExtensions() {
+  const [prices, setPrices] = useState<Record<string, { price: number; currency: string }>>({});
+
+  useEffect(() => {
+    fetch("/api/domains/extensions")
+      .then((r) => r.json())
+      .then((d) => {
+        const map: Record<string, { price: number; currency: string }> = {};
+        for (const e of d.extensions ?? []) {
+          map[e.tld] = { price: e.registrationPrice, currency: e.currency };
+        }
+        setPrices(map);
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <section className="section bg-white">
       <div className="container">
@@ -35,7 +52,9 @@ export function DomainExtensions() {
               <div className="font-heading font-bold text-xl text-brand-700 group-hover:text-brand-800 mb-1">
                 {ext.tld}
               </div>
-              <div className="text-xs font-semibold text-slate-900 mb-0.5">{ext.price}</div>
+              <div className="text-xs font-semibold text-slate-900 mb-0.5">
+                {prices[ext.tld] ? formatCurrency(prices[ext.tld].price, prices[ext.tld].currency) : "—"}
+              </div>
               <div className="text-xs text-slate-400">{ext.desc}</div>
             </Link>
           ))}
