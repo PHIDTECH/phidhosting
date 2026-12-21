@@ -50,13 +50,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = user.id;
         token.role = (user as { role?: string }).role;
         token.emailVerified = (user as { emailVerified?: Date | null }).emailVerified;
+        // Record when this token was last validated against the DB.
+        token.lastChecked = Math.floor(Date.now() / 1000);
       }
       return token;
     },
     async session({ session, token }) {
-      if (token) {
-        // Invalidate sessions issued before the last password change.
-        if (token.id && token.iat) {
+      if (!token) return session;
+
+      session.user.id = token.id as string;
+      session.user.role = token.role as string;
+      session.user.emailVerified = token.emailVerified as Date | null;
+
+      // Re-check user status at most once every 5 minutes to avoid a DB hit
+      // on every single page navigation while still revoking banned/suspended
+      // users and sessions issued before a password change.
+      const CHECK_INTERVAL_S = 5 * 60;
+      const lastChecked = (token.lastChecked as number | undefined) ?? 0;
+      const now = Math.floor(Date.now() / 1000);
+
+      if (token.id && now - lastChecked >= CHECK_INTERVAL_S) {
+        try {
           const user = await prisma.user.findUnique({
             where: { id: token.id as string },
             select: { passwordChangedAt: true, status: true },
@@ -70,11 +84,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           ) {
             return null as unknown as typeof session;
           }
+          // Update lastChecked on the token so the next check is deferred.
+          token.lastChecked = now;
+        } catch (err) {
+          // DB error — do not invalidate the session; log and continue.
+          console.error("[Auth] session DB check failed, keeping existing session:", err);
         }
-        session.user.id = token.id as string;
-        session.user.role = token.role as string;
-        session.user.emailVerified = token.emailVerified as Date | null;
       }
+
       return session;
     },
   },
