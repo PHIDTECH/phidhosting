@@ -96,12 +96,15 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Currency decision ─────────────────────────────────────────────
-    // All invoices are in TZS.  Selcom accepts TZS and USD.
-    // - Tanzania customers → submit in TZS
-    // - International customers → convert TZS → USD using admin rate so
-    //   card payments worldwide work (Selcom requires USD for int'l cards)
-    const customerCountry = countryCode ?? invoice.user.profile?.country ?? "TZ";
-    const isInternational = customerCountry.toUpperCase() !== "TZ";
+    // All invoices are stored in TZS.  Selcom Checkout accepts TZS and USD.
+    // - Default: submit in TZS (Tanzania customers, or unknown location)
+    // - Only convert to USD when the customer has explicitly provided a
+    //   non-TZ country code, either in the request or on their profile.
+    // This avoids accidentally converting TZ customers due to a null profile.
+    const profileCountry = invoice.user.profile?.country;
+    // Treat null/empty/"TZ" all as Tanzania
+    const resolvedCountry = (countryCode ?? profileCountry ?? "TZ").toUpperCase().trim();
+    const isInternational = resolvedCountry !== "TZ" && resolvedCountry !== "";
 
     let submitAmount: number;
     let submitCurrency: "TZS" | "USD";
@@ -129,7 +132,7 @@ export async function POST(req: NextRequest) {
       city: profile?.city ?? (isInternational ? "N/A" : "Dar es Salaam"),
       region: profile?.city ?? (isInternational ? "N/A" : "Dar es Salaam"),
       postcode: profile?.postalCode ?? "00000",
-      country: customerCountry.toUpperCase(),
+      country: resolvedCountry || "TZ",
       phone: invoice.user.phone ?? "255000000000",
     };
 
