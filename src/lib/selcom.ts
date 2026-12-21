@@ -208,14 +208,21 @@ export async function createSelcomOrder(
       ? "/c2b/v1/checkout/create-order"
       : "/c2b/v1/checkout/create-order-minimal";
 
-    const res = await fetch(`${BASE_URL}${endpoint}`, {
+    const url = `${BASE_URL}${endpoint}`;
+    console.log(`[Selcom] POST ${url} vendor=${config.vendorId} sandbox=${config.sandbox} currency=${params.currency} amount=${Math.round(params.amount)}`);
+
+    const res = await fetch(url, {
       signal: AbortSignal.timeout(25000),
       method: "POST",
       headers,
       body: JSON.stringify(body),
     });
 
-    const data = await res.json() as {
+    // Capture raw text first so we can log it if JSON parse fails
+    const rawText = await res.text();
+    console.log(`[Selcom] HTTP ${res.status} response: ${rawText.slice(0, 500)}`);
+
+    let data: {
       resultcode?: string;
       result?: string;
       message?: string;
@@ -225,6 +232,14 @@ export async function createSelcomOrder(
         reference?: string;
       }>;
     };
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return {
+        success: false,
+        error: `Selcom returned non-JSON response (HTTP ${res.status}). Check server logs.`,
+      };
+    }
 
     if (data.resultcode === "000" || data.result === "SUCCESS") {
       const row = data.data?.[0];
@@ -239,8 +254,8 @@ export async function createSelcomOrder(
     console.error("[Selcom] Order creation failed:", data);
     return { success: false, error: data.message || "Payment order creation failed.", raw: data };
   } catch (err) {
-    console.error("[Selcom] Network error:", err);
-    return { success: false, error: "Payment gateway network error. Please try again." };
+    console.error("[Selcom] Network/timeout error:", err);
+    return { success: false, error: "Could not reach payment gateway. Please try again." };
   }
 }
 

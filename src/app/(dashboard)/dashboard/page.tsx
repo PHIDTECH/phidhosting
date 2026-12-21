@@ -156,7 +156,7 @@ export default async function DashboardPage() {
               <FileText className={`h-4 w-4 ${unpaidBalance > 0 ? "text-orange-400" : "text-slate-300"}`} />
             </div>
             <p className={`text-2xl font-bold leading-tight ${unpaidBalance > 0 ? "text-orange-700" : "text-slate-900"}`}>
-              ${unpaidBalance.toFixed(2)}
+              TZS {unpaidBalance.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             <p className="text-xs text-slate-400 mt-1">
               {unpaidInvoices.length} unpaid invoice{unpaidInvoices.length !== 1 ? "s" : ""}
@@ -352,7 +352,7 @@ export default async function DashboardPage() {
           <div className="px-5 py-3.5 border-b border-slate-100">
             <p className="text-xs text-slate-400 uppercase tracking-wide font-semibold">Outstanding balance</p>
             <p className={`text-3xl font-bold mt-1 ${unpaidBalance > 0 ? "text-orange-700" : "text-slate-900"}`}>
-              ${unpaidBalance.toFixed(2)}
+              TZS {unpaidBalance.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
             {unpaidBalance > 0 && (
               <p className="text-xs text-slate-400 mt-0.5">
@@ -374,7 +374,9 @@ export default async function DashboardPage() {
                     <span className={invBadge(inv.status)}>{inv.status}</span>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-semibold text-slate-900">${inv.total.toFixed(2)}</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {inv.currency} {inv.total.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </p>
                     {["UNPAID", "OVERDUE"].includes(inv.status) && (
                       <PayButton invoiceId={inv.id} label="Pay" />
                     )}
