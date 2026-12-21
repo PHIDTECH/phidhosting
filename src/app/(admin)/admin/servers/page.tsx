@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Cpu, Mail, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddServerForm } from "./AddServerForm";
+import { TestConnectionButton } from "./TestConnectionButton";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -68,19 +69,18 @@ export default async function AdminServersPage() {
                   <Row label="Accounts" value={`${s._count.hostingAccounts} hosting accounts`} />
                   <Row label="Packages" value={`${s._count.packages} packages`} />
                   {s.maxAccounts && <Row label="Max Capacity" value={String(s.maxAccounts)} />}
-                  {s.apiUrl && (
-                    <div className="pt-2 border-t border-slate-100">
-                      <a
-                        href={`https://${s.hostname}:2087`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 text-brand-600 hover:text-brand-800 text-xs font-medium"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open WHM (port 2087)
-                      </a>
-                    </div>
-                  )}
+                  <div className="pt-2 border-t border-slate-100 flex items-center gap-3 flex-wrap">
+                    <TestConnectionButton serverId={s.id} />
+                    <a
+                      href={`https://${s.hostname}:2087`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 text-brand-600 hover:text-brand-800 text-xs font-medium"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Open WHM
+                    </a>
+                  </div>
                 </CardContent>
               </Card>
             ))}

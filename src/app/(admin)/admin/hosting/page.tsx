@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Server } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { format } from "date-fns";
+import { HostingAccountActions } from "./HostingAccountActions";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Web Hosting" };
@@ -84,6 +85,7 @@ export default async function AdminHostingPage({
                     <th>Billing</th>
                     <th>Expires</th>
                     <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -100,6 +102,14 @@ export default async function AdminHostingPage({
                       <td>{a.billingPeriod}</td>
                       <td>{a.expiryDate ? format(new Date(a.expiryDate), "dd MMM yyyy") : "—"}</td>
                       <td><span className={sBadge(a.status)}>{a.status}</span></td>
+                      <td>
+                        <HostingAccountActions
+                          accountId={a.id}
+                          domain={a.domain}
+                          status={a.status}
+                          username={a.username}
+                        />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

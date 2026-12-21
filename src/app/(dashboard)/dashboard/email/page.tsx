@@ -83,6 +83,7 @@ export default async function EmailPage() {
                     <th>Start Date</th>
                     <th>Expires</th>
                     <th>Status</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -126,6 +127,14 @@ export default async function EmailPage() {
                         <span className={statusBadge(svc.status)}>
                           {svc.status}
                         </span>
+                      </td>
+                      <td>
+                        {svc.status === "ACTIVE" && (
+                          <Link href={`/dashboard/email/${svc.id}`}
+                            className="text-xs font-medium text-brand-600 hover:text-brand-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap">
+                            Manage →
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

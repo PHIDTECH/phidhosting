@@ -168,9 +168,10 @@ export default async function DomainsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <button className="text-xs font-medium text-slate-700 hover:text-brand-600 border border-slate-200 rounded px-3 py-1.5 hover:border-brand-300 transition-colors">
-                          Details →
-                        </button>
+                        <Link href={`/dashboard/domains/${encodeURIComponent(domain.domainName)}`}
+                          className="text-xs font-medium text-slate-700 hover:text-brand-600 border border-slate-200 rounded px-3 py-1.5 hover:border-brand-300 transition-colors">
+                          Manage →
+                        </Link>
                       </td>
                     </tr>
                   );

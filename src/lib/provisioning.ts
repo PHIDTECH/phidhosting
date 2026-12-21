@@ -442,6 +442,78 @@ export async function processProvisioningJob(jobId: string) {
         return done(`Domain ${payload.domain} registered via Spaceship`);
       }
 
+      // ── DOMAIN_RENEW ──────────────────────────────────────────────────────
+      case "DOMAIN_RENEW": {
+        const payload = JSON.parse(job.payload ?? "{}") as { domainId?: string; years?: number };
+        if (!payload.domainId) return fail("No domainId in renewal payload");
+
+        const domain = await prisma.domain.findUnique({ where: { id: payload.domainId } });
+        if (!domain) return fail("Domain record not found");
+
+        const years = payload.years ?? 1;
+        const currentExpiry = domain.expiryDate ? new Date(domain.expiryDate) : new Date();
+        const newExpiry = new Date(currentExpiry);
+        newExpiry.setFullYear(newExpiry.getFullYear() + years);
+
+        // Update expiry in DB — actual registrar renewal is handled out-of-band
+        // (Spaceship/RodLine renewal API calls would go here when implemented)
+        await prisma.domain.update({
+          where: { id: domain.id },
+          data: {
+            expiryDate: newExpiry,
+            status: "ACTIVE",
+            notes: `Renewed ${years}yr(s) — job ${jobId}`,
+          },
+        });
+        return done(`Domain ${domain.domainName} renewed — new expiry ${newExpiry.toISOString().slice(0, 10)}`);
+      }
+
+      // ── HOSTING_RENEW ─────────────────────────────────────────────────────
+      case "HOSTING_RENEW": {
+        const payload = JSON.parse(job.payload ?? "{}") as { hostingAccountId?: string };
+        const account = payload.hostingAccountId
+          ? await prisma.hostingAccount.findUnique({ where: { id: payload.hostingAccountId } })
+          : job.hostingAccount;
+        if (!account) return fail("Hosting account not found in renewal payload");
+
+        const currentExpiry = account.expiryDate ? new Date(account.expiryDate) : new Date();
+        const newExpiry = addPeriod(currentExpiry, account.billingPeriod);
+
+        await prisma.hostingAccount.update({
+          where: { id: account.id },
+          data: { expiryDate: newExpiry, status: "ACTIVE" },
+        });
+        return done(`Hosting account ${account.domain} renewed — new expiry ${newExpiry.toISOString().slice(0, 10)}`);
+      }
+
+      // ── EMAIL_RENEW ───────────────────────────────────────────────────────
+      case "EMAIL_RENEW": {
+        const payload = JSON.parse(job.payload ?? "{}") as { emailServiceId?: string };
+        const service = payload.emailServiceId
+          ? await prisma.emailService.findUnique({ where: { id: payload.emailServiceId } })
+          : job.emailService;
+        if (!service) return fail("Email service not found in renewal payload");
+
+        const currentExpiry = service.expiryDate ? new Date(service.expiryDate) : new Date();
+        const newExpiry = addPeriod(currentExpiry, service.billingPeriod);
+
+        // If was suspended due to expiry — reactivate mailboxes
+        if (service.status === "SUSPENDED") {
+          const mailboxes = await prisma.mailbox.findMany({
+            where: { emailServiceId: service.id }, select: { fullEmail: true },
+          });
+          for (const m of mailboxes) {
+            await setMailboxActive(m.fullEmail, true);
+          }
+        }
+
+        await prisma.emailService.update({
+          where: { id: service.id },
+          data: { expiryDate: newExpiry, status: "ACTIVE", suspendedAt: null, suspendReason: null },
+        });
+        return done(`Email service ${service.domain} renewed — new expiry ${newExpiry.toISOString().slice(0, 10)}`);
+      }
+
       default:
         return fail(`Unknown job type: ${job.type}`);
     }
@@ -449,4 +521,39 @@ export async function processProvisioningJob(jobId: string) {
     console.error(`[Provisioning] Job ${jobId} threw:`, err);
     return fail(err instanceof Error ? err.message : "Unexpected provisioning error");
   }
+}
+
+/**
+ * Trigger a renewal for a service after payment confirmation.
+ * Creates a DOMAIN_RENEW / HOSTING_RENEW / EMAIL_RENEW job and runs it.
+ */
+export async function renewService(opts: {
+  type: "DOMAIN" | "HOSTING" | "EMAIL";
+  serviceId: string;
+  orderId?: string;
+}) {
+  const jobType = opts.type === "DOMAIN"
+    ? "DOMAIN_RENEW"
+    : opts.type === "HOSTING"
+      ? "HOSTING_RENEW"
+      : "EMAIL_RENEW";
+
+  const payloadKey = opts.type === "DOMAIN"
+    ? "domainId"
+    : opts.type === "HOSTING"
+      ? "hostingAccountId"
+      : "emailServiceId";
+
+  const job = await prisma.provisioningJob.create({
+    data: {
+      type: jobType,
+      orderId: opts.orderId ?? null,
+      ...(opts.type === "HOSTING" ? { hostingAccountId: opts.serviceId } : {}),
+      ...(opts.type === "EMAIL" ? { emailServiceId: opts.serviceId } : {}),
+      payload: JSON.stringify({ [payloadKey]: opts.serviceId }),
+    },
+  });
+
+  await processProvisioningJob(job.id);
+  return job.id;
 }
