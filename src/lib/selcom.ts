@@ -18,8 +18,12 @@
  */
 import crypto from "crypto";
 
-// ── Production base URL (same endpoint, Selcom controls sandbox via credentials)
-const BASE_URL = "https://apigw.selcom.net";
+// ── Selcom API base URLs
+// Production: https://apigw.selcommobile.com
+// Sandbox:    https://apigwtest.selcommobile.com
+// NOTE: "apigw.selcom.net" is WRONG — it now resolves to Squarespace (ERR_TLS_CERT_ALTNAME_INVALID)
+const SELCOM_PRODUCTION_URL = "https://apigw.selcommobile.com";
+const SELCOM_SANDBOX_URL    = "https://apigwtest.selcommobile.com";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -208,7 +212,8 @@ export async function createSelcomOrder(
       ? "/c2b/v1/checkout/create-order"
       : "/c2b/v1/checkout/create-order-minimal";
 
-    const url = `${BASE_URL}${endpoint}`;
+    const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
+    const url = `${baseUrl}${endpoint}`;
     console.log(`[Selcom] POST ${url} vendor=${config.vendorId} sandbox=${config.sandbox} currency=${params.currency} amount=${Math.round(params.amount)}`);
 
     const res = await fetch(url, {
@@ -273,8 +278,9 @@ export async function querySelcomOrder(
 
   try {
     const headers = makeHeaders(config, signedFields, body);
+    const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
     const res = await fetch(
-      `${BASE_URL}/c2b/v1/checkout/order-status?order_id=${encodeURIComponent(orderId)}`,
+      `${baseUrl}/c2b/v1/checkout/order-status?order_id=${encodeURIComponent(orderId)}`,
       {
         signal: AbortSignal.timeout(15000),
         method: "GET",
@@ -310,8 +316,9 @@ export async function testSelcomConnection(
 
   try {
     const headers = makeHeaders(config, signedFields, body);
+    const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
     const res = await fetch(
-      `${BASE_URL}/c2b/v1/checkout/list-orders?fromdate=${today}&todate=${today}`,
+      `${baseUrl}/c2b/v1/checkout/list-orders?fromdate=${today}&todate=${today}`,
       { signal: AbortSignal.timeout(10000), method: "GET", headers }
     );
     const data = await res.json() as { resultcode?: string; result?: string; message?: string };
