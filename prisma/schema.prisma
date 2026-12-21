@@ -671,11 +671,12 @@ model EmailService {
   expiryDate      DateTime?
   suspendedAt     DateTime?
   suspendReason   String?
-  dnsVerified     Boolean      @default(false)
-  dnsVerifiedAt   DateTime?
-  notes           String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  dnsVerified              Boolean      @default(false)
+  dnsVerifiedAt            DateTime?
+  mailcowDomainAdminUser   String?      // domain-admin username in Mailcow for SSO
+  notes                    String?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
 
   subscription    Subscription?
   mailboxes       Mailbox[]

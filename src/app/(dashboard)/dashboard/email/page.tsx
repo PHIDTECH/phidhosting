@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Mail, Plus } from "lucide-react";
+import { WebmailButton } from "./WebmailButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
@@ -130,10 +131,13 @@ export default async function EmailPage() {
                       </td>
                       <td>
                         {svc.status === "ACTIVE" && (
-                          <Link href={`/dashboard/email/${svc.id}`}
-                            className="text-xs font-medium text-brand-600 hover:text-brand-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap">
-                            Manage →
-                          </Link>
+                          <div className="flex items-center gap-2">
+                            <WebmailButton serviceId={svc.id} />
+                            <Link href={`/dashboard/email/${svc.id}`}
+                              className="text-xs font-medium text-brand-600 hover:text-brand-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap">
+                              Manage →
+                            </Link>
+                          </div>
                         )}
                       </td>
                     </tr>

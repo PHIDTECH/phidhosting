@@ -237,6 +237,73 @@ export async function deleteAlias(aliasId: number): Promise<MailcowResult> {
   return result.ok ? { success: true, raw: result.raw } : { success: false, error: result.error, raw: result.raw };
 }
 
+// ─── Domain Admins & SSO ──────────────────────────────────────────────────────
+
+/**
+ * Create a domain-admin account in Mailcow.
+ * Used to give each customer's email domain its own login that supports SSO.
+ * Idempotent — if the account already exists (object_exists error) we treat
+ * it as success.
+ */
+export async function addMailcowDomainAdmin(
+  username: string,
+  password: string,
+  domain: string
+): Promise<MailcowResult> {
+  const { sandbox } = getConfig();
+  if (sandbox) {
+    console.info(`[Mailcow DEV] add domain-admin username=${username} domain=${domain}`);
+    return { success: true, sandbox: true };
+  }
+  const result = await mailcowCall("POST", "add/domain-admin", {
+    username,
+    password,
+    password2: password,
+    domains: [domain],
+    active: 1,
+  });
+  if (!result.ok) {
+    // Treat "already exists" as success — the account was created by a prior call
+    if (typeof result.error === "string" && result.error.includes("object_exists")) {
+      return { success: true };
+    }
+    console.error("[Mailcow] add/domain-admin failed:", result.error);
+    return { success: false, error: result.error, raw: result.raw };
+  }
+  return { success: true, raw: result.raw };
+}
+
+/**
+ * Issue a 30-second SSO token for a domain-admin login.
+ * Returns a URL the customer should be redirected to — the token is consumed
+ * server-side and never sent back to the browser directly.
+ *
+ * Usage:
+ *   const url = await issueSsoUrl("da_abc123")
+ *   // redirect customer's browser to url
+ *
+ * Ref: POST /api/v1/add/sso/domain-admin  (merged 2023-02-02)
+ */
+export async function issueSsoUrl(
+  domainAdminUsername: string
+): Promise<MailcowResult & { ssoUrl?: string }> {
+  const { host, sandbox } = getConfig();
+  if (sandbox) {
+    console.info(`[Mailcow DEV] issue SSO token for ${domainAdminUsername}`);
+    return { success: true, sandbox: true, ssoUrl: `${host || "https://mail.phidhosting.com"}/` };
+  }
+  const result = await mailcowCall<{ token?: string }>(
+    "POST", "add/sso/domain-admin", { username: domainAdminUsername }
+  );
+  if (!result.ok || !result.data?.token) {
+    console.error("[Mailcow] issue SSO token failed:", result.error);
+    return { success: false, error: result.error ?? "No token returned" };
+  }
+  // The customer browses to: https://mail.phidhosting.com/?sso_token=TOKEN
+  const ssoUrl = `${host}/?sso_token=${encodeURIComponent(result.data.token)}`;
+  return { success: true, ssoUrl };
+}
+
 // ─── DKIM ─────────────────────────────────────────────────────────────────────
 
 export interface MailcowDkimResult extends MailcowResult {

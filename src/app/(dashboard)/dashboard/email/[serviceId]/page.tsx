@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Mail, Plus, Trash2, Key, ArrowLeft, Copy, AlertCircle } from "lucide-react";
+import { Mail, Plus, Trash2, Key, ArrowLeft, Copy, AlertCircle, ExternalLink, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,9 @@ export default function EmailServiceDetailPage() {
   // create alias form
   const [showAlias, setShowAlias] = useState(false);
   const [newAlias, setNewAlias] = useState({ address: "", goto: "" });
+
+  // webmail SSO
+  const [webmailLoading, setWebmailLoading] = useState(false);
 
   const fetchMailboxes = useCallback(async () => {
     const r = await fetch(`/api/dashboard/email/${serviceId}/mailboxes`);
@@ -141,6 +144,19 @@ export default function EmailServiceDetailPage() {
     setAliasLoading(false);
   };
 
+  // ── open webmail via SSO ──
+  const handleOpenWebmail = async () => {
+    setWebmailLoading(true);
+    const r = await fetch(`/api/dashboard/email/${serviceId}/webmail`);
+    const d = await r.json();
+    if (!r.ok) {
+      flash(d.error || "Could not open webmail", true);
+    } else {
+      window.open(d.url, "_blank", "noopener,noreferrer");
+    }
+    setWebmailLoading(false);
+  };
+
   if (loading) return <div className="py-24 text-center text-slate-400 text-sm">Loading…</div>;
 
   return (
@@ -159,9 +175,17 @@ export default function EmailServiceDetailPage() {
             {mailboxData?.sandbox && <span className="ml-2 badge-orange">Sandbox</span>}
           </p>
         </div>
-        <Button size="sm" onClick={() => setShowCreate(true)} disabled={mailboxData ? mailboxData.used >= mailboxData.limit : true}>
-          <Plus className="h-4 w-4" /> New Mailbox
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={handleOpenWebmail} disabled={webmailLoading}>
+            {webmailLoading
+              ? <Loader2 className="h-4 w-4 animate-spin" />
+              : <ExternalLink className="h-4 w-4" />}
+            Open Webmail
+          </Button>
+          <Button size="sm" onClick={() => setShowCreate(true)} disabled={mailboxData ? mailboxData.used >= mailboxData.limit : true}>
+            <Plus className="h-4 w-4" /> New Mailbox
+          </Button>
+        </div>
       </div>
 
       {/* Feedback */}
@@ -325,15 +349,6 @@ export default function EmailServiceDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Webmail link */}
-      {process.env.NEXT_PUBLIC_MAILCOW_WEBMAIL_URL && (
-        <div className="text-center">
-          <a href={process.env.NEXT_PUBLIC_MAILCOW_WEBMAIL_URL} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-sm text-brand-600 hover:text-brand-800 font-medium">
-            Open Webmail →
-          </a>
-        </div>
-      )}
     </div>
   );
 }
