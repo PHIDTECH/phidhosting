@@ -193,15 +193,34 @@ export default function EmailHostingPage() {
                     <div className="mb-6">
                       {priceObj ? (
                         <>
-                          <div className="flex items-baseline gap-1">
-                            <span className="text-3xl font-bold text-slate-900">
-                              {formatCurrency(priceObj.price, priceObj.currency)}
-                            </span>
-                            <span className="text-sm text-slate-400">/mo</span>
-                          </div>
-                          <p className="text-xs text-slate-400 mt-1">
-                            Billed {billingPeriodLabel(priceObj.billingPeriod).toLowerCase()}
-                          </p>
+                          {/* Show per-month equivalent for annual plans */}
+                          {priceObj.billingPeriod === "ANNUALLY" ? (
+                            <>
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-3xl font-bold text-slate-900">
+                                  {formatCurrency(priceObj.price / 12, priceObj.currency)}
+                                </span>
+                                <span className="text-sm text-slate-400">/mo</span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">
+                                Billed annually{" "}
+                                <span className="font-semibold text-slate-700">
+                                  {formatCurrency(priceObj.price, priceObj.currency)}
+                                </span>
+                                /yr
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-baseline gap-1">
+                                <span className="text-3xl font-bold text-slate-900">
+                                  {formatCurrency(priceObj.price, priceObj.currency)}
+                                </span>
+                                <span className="text-sm text-slate-400">/mo</span>
+                              </div>
+                              <p className="text-xs text-slate-400 mt-1">Billed monthly</p>
+                            </>
+                          )}
                         </>
                       ) : (
                         <p className="text-slate-400 text-sm">Price on request</p>
