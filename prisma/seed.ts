@@ -87,8 +87,8 @@ async function main() {
       isFeatured: false,
       sortOrder: 1,
       pricing: [
-        { billingPeriod: "MONTHLY", price: 4.99 },
-        { billingPeriod: "ANNUALLY", price: 3.99 },
+        { billingPeriod: "MONTHLY",  price: 4.99  },
+        { billingPeriod: "ANNUALLY", price: 47.88 }, // 3.99/mo × 12 (save ~20%)
       ],
     },
     {
@@ -109,8 +109,8 @@ async function main() {
       isFeatured: true,
       sortOrder: 2,
       pricing: [
-        { billingPeriod: "MONTHLY", price: 8.99 },
-        { billingPeriod: "ANNUALLY", price: 6.99 },
+        { billingPeriod: "MONTHLY",  price: 8.99  },
+        { billingPeriod: "ANNUALLY", price: 83.88 }, // 6.99/mo × 12 (save ~22%)
       ],
     },
     {
@@ -131,8 +131,8 @@ async function main() {
       isFeatured: false,
       sortOrder: 3,
       pricing: [
-        { billingPeriod: "MONTHLY", price: 15.99 },
-        { billingPeriod: "ANNUALLY", price: 12.99 },
+        { billingPeriod: "MONTHLY",  price: 15.99  },
+        { billingPeriod: "ANNUALLY", price: 155.88 }, // 12.99/mo × 12 (save ~19%)
       ],
     },
     {
@@ -153,8 +153,8 @@ async function main() {
       isFeatured: false,
       sortOrder: 4,
       pricing: [
-        { billingPeriod: "MONTHLY", price: 25.99 },
-        { billingPeriod: "ANNUALLY", price: 19.99 },
+        { billingPeriod: "MONTHLY",  price: 25.99  },
+        { billingPeriod: "ANNUALLY", price: 239.88 }, // 19.99/mo × 12 (save ~23%)
       ],
     },
   ];
@@ -187,7 +187,10 @@ async function main() {
       hasWebmail: true, hasImap: true, hasSmtp: true,
       features: JSON.stringify(["5 Mailboxes", "2 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection"]),
       isFeatured: false, sortOrder: 1,
-      pricing: [{ billingPeriod: "MONTHLY", price: 4.99 }, { billingPeriod: "ANNUALLY", price: 3.99 }],
+      pricing: [
+        { billingPeriod: "MONTHLY",  price: 4.99  },
+        { billingPeriod: "ANNUALLY", price: 47.88 }, // 3.99/mo × 12 (save ~20%)
+      ],
     },
     {
       name: "EMAIL BUSINESS",
@@ -198,7 +201,10 @@ async function main() {
       hasWebmail: true, hasImap: true, hasSmtp: true,
       features: JSON.stringify(["20 Mailboxes", "5 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection", "Email Aliases"]),
       isFeatured: true, sortOrder: 2,
-      pricing: [{ billingPeriod: "MONTHLY", price: 12.99 }, { billingPeriod: "ANNUALLY", price: 9.99 }],
+      pricing: [
+        { billingPeriod: "MONTHLY",  price: 12.99  },
+        { billingPeriod: "ANNUALLY", price: 119.88 }, // 9.99/mo × 12 (save ~23%)
+      ],
     },
     {
       name: "EMAIL ENTERPRISE",
@@ -209,7 +215,10 @@ async function main() {
       hasWebmail: true, hasImap: true, hasSmtp: true,
       features: JSON.stringify(["50 Mailboxes", "10 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection", "Email Aliases", "Priority Support"]),
       isFeatured: false, sortOrder: 3,
-      pricing: [{ billingPeriod: "MONTHLY", price: 29.99 }, { billingPeriod: "ANNUALLY", price: 24.99 }],
+      pricing: [
+        { billingPeriod: "MONTHLY",  price: 29.99  },
+        { billingPeriod: "ANNUALLY", price: 299.88 }, // 24.99/mo × 12 (save ~17%)
+      ],
     },
   ];
 
