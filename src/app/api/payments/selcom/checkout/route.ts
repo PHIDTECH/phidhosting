@@ -8,7 +8,37 @@ import crypto from "crypto";
 
 const schema = z.object({
   invoiceId: z.string().min(1),
+  /**
+   * Optional: customer's country code (ISO 3166 alpha-2).
+   * When provided we decide whether to convert TZS → USD for
+   * the Selcom submission and whether to include billing address
+   * for international card support.
+   */
+  countryCode: z.string().length(2).optional(),
 });
+
+/** Load Selcom credentials + exchange rates from SystemSettings, with .env fallback */
+async function loadPaymentConfig() {
+  const keys = [
+    "selcom.api_key",
+    "selcom.api_secret",
+    "selcom.vendor_id",
+    "selcom.sandbox",
+    "selcom.webhook_secret",
+    "exchange.USD_TZS",
+  ];
+  const rows = await prisma.systemSetting.findMany({ where: { key: { in: keys } } });
+  const s = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+
+  return {
+    apiKey:    s["selcom.api_key"]    || process.env.SELCOM_API_KEY    || "",
+    apiSecret: s["selcom.api_secret"] || process.env.SELCOM_API_SECRET || "",
+    vendorId:  s["selcom.vendor_id"]  || process.env.SELCOM_VENDOR_ID  || "",
+    sandbox:   (s["selcom.sandbox"] ?? process.env.SELCOM_SANDBOX ?? "true") !== "false",
+    webhookSecret: s["selcom.webhook_secret"] || process.env.SELCOM_WEBHOOK_SECRET || "",
+    usdTzsRate: parseFloat(s["exchange.USD_TZS"] ?? "2550"),
+  };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,7 +49,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { invoiceId } = schema.parse(body);
+    const { invoiceId, countryCode } = schema.parse(body);
 
     const invoice = await prisma.invoice.findUnique({
       where: { id: invoiceId, userId: session.user.id },
@@ -30,7 +60,21 @@ export async function POST(req: NextRequest) {
         amountPaid: true,
         currency: true,
         status: true,
-        user: { select: { name: true, email: true, phone: true } },
+        user: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+            profile: {
+              select: {
+                city: true,
+                country: true,
+                address1: true,
+                postalCode: true,
+              },
+            },
+          },
+        },
       },
     });
 
@@ -42,34 +86,93 @@ export async function POST(req: NextRequest) {
     const remaining = invoice.total - invoice.amountPaid;
     if (remaining <= 0) return NextResponse.json({ error: "Invoice is already paid." }, { status: 400 });
 
+    // ── Load credentials from DB ──────────────────────────────────────
+    const cfg = await loadPaymentConfig();
+    if (!cfg.apiKey || !cfg.apiSecret || !cfg.vendorId) {
+      return NextResponse.json(
+        { error: "Payment gateway is not configured. Please contact support." },
+        { status: 503 }
+      );
+    }
+
+    // ── Currency decision ─────────────────────────────────────────────
+    // All invoices are in TZS.  Selcom accepts TZS and USD.
+    // - Tanzania customers → submit in TZS
+    // - International customers → convert TZS → USD using admin rate so
+    //   card payments worldwide work (Selcom requires USD for int'l cards)
+    const customerCountry = countryCode ?? invoice.user.profile?.country ?? "TZ";
+    const isInternational = customerCountry.toUpperCase() !== "TZ";
+
+    let submitAmount: number;
+    let submitCurrency: "TZS" | "USD";
+
+    if (isInternational) {
+      // Convert TZS → USD, round up to nearest cent
+      submitAmount = Math.ceil((remaining / cfg.usdTzsRate) * 100) / 100;
+      submitCurrency = "USD";
+    } else {
+      submitAmount = Math.round(remaining);
+      submitCurrency = "TZS";
+    }
+
     const baseUrl = process.env.AUTH_URL || process.env.NEXTAUTH_URL || "http://localhost:3000";
     const merchantTxId = `PH-${invoice.invoiceNumber}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
-    // Record a pending payment
+    // ── Build billing address for card-capable order ──────────────────
+    const profile = invoice.user.profile;
+    const [firstName, ...rest] = (invoice.user.name ?? invoice.user.email).trim().split(/\s+/);
+    const lastName = rest.join(" ") || firstName;
+    const billing = {
+      firstName,
+      lastName,
+      address1: profile?.address1 ?? "N/A",
+      city: profile?.city ?? (isInternational ? "N/A" : "Dar es Salaam"),
+      region: profile?.city ?? (isInternational ? "N/A" : "Dar es Salaam"),
+      postcode: profile?.postalCode ?? "00000",
+      country: customerCountry.toUpperCase(),
+      phone: invoice.user.phone ?? "255000000000",
+    };
+
+    // Record a pending payment at the original TZS amount (always keep TZS in DB)
     const payment = await prisma.payment.create({
       data: {
         userId: session.user.id,
         invoiceId: invoice.id,
-        amount: remaining,
-        currency: invoice.currency,
+        amount: remaining,          // always TZS in DB
+        currency: "TZS",
         status: "PENDING",
         reference: merchantTxId,
         method: "SELCOM",
       },
     });
 
-    const result = await createSelcomOrder({
-      amount: remaining,
-      currency: invoice.currency,
-      merchantTransactionId: merchantTxId,
-      buyerPhone: invoice.user.phone ?? "",
-      buyerName: invoice.user.name ?? invoice.user.email,
-      buyerEmail: invoice.user.email,
-      invoiceId: invoice.id,
-      cancelUrl: `${baseUrl}/dashboard/invoices?payment=cancelled`,
-      redirectUrl: `${baseUrl}/dashboard/invoices?payment=success&ref=${merchantTxId}`,
-      webhookUrl: `${baseUrl}/api/payments/selcom/callback${process.env.SELCOM_WEBHOOK_SECRET ? `?secret=${process.env.SELCOM_WEBHOOK_SECRET}` : ""}`,
-    });
+    // Webhook URL — include webhook secret if configured
+    const webhookUrl = cfg.webhookSecret
+      ? `${baseUrl}/api/payments/selcom/callback?secret=${cfg.webhookSecret}`
+      : `${baseUrl}/api/payments/selcom/callback`;
+
+    const result = await createSelcomOrder(
+      {
+        amount: submitAmount,
+        currency: submitCurrency,
+        merchantTransactionId: merchantTxId,
+        buyerPhone: invoice.user.phone ?? "",
+        buyerName: invoice.user.name ?? invoice.user.email,
+        buyerEmail: invoice.user.email,
+        invoiceId: invoice.id,
+        cancelUrl: `${baseUrl}/dashboard/invoices?payment=cancelled`,
+        redirectUrl: `${baseUrl}/dashboard/invoices?payment=success&ref=${merchantTxId}`,
+        webhookUrl,
+        noOfItems: 1,
+        billing,
+      },
+      {
+        apiKey: cfg.apiKey,
+        apiSecret: cfg.apiSecret,
+        vendorId: cfg.vendorId,
+        sandbox: cfg.sandbox,
+      }
+    );
 
     if (!result.success) {
       await prisma.payment.update({ where: { id: payment.id }, data: { status: "FAILED" } });
@@ -85,6 +188,8 @@ export async function POST(req: NextRequest) {
       success: true,
       paymentUrl: result.paymentGatewayUrl,
       reference: merchantTxId,
+      currency: submitCurrency,
+      amount: submitAmount,
     });
   } catch (err) {
     if (err instanceof z.ZodError) {

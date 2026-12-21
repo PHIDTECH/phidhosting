@@ -30,6 +30,7 @@ const navItems: NavItem[] = [
   { label: "Staff & Roles", href: "/admin/staff", icon: Shield, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Audit Logs", href: "/admin/audit", icon: ClipboardList, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Settings", href: "/admin/settings", icon: Settings, roles: ["ADMIN", "SUPER_ADMIN"] },
+  { label: "Payment Gateway", href: "/admin/settings/payment", icon: CreditCard, roles: ["SUPER_ADMIN"] },
 ];
 
 export function AdminSidebar({ role }: { role: string }) {
@@ -40,8 +41,12 @@ export function AdminSidebar({ role }: { role: string }) {
     (item) => !item.roles || item.roles.includes(role)
   );
 
-  const isActive = (href: string) =>
-    href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
+  const isActive = (href: string) => {
+    if (href === "/admin") return pathname === "/admin";
+    // Prevent /admin/settings matching /admin/settings/payment
+    if (href === "/admin/settings") return pathname === "/admin/settings";
+    return pathname.startsWith(href);
+  };
 
   return (
     <aside

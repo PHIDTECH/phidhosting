@@ -232,15 +232,32 @@ async function main() {
 
   // ── System settings ───────────────────────────────────────────
   const settings = [
-    { key: "company.name", value: "PHIDHOSTING", group: "general", isPublic: true, label: "Company Name" },
+    // General
+    { key: "company.name", value: "PHIDHOSTING", group: "general", isPublic: true, label: "Company Name", description: "Displayed in emails and invoices" },
     { key: "company.email", value: "info@phidhosting.com", group: "general", isPublic: true, label: "Company Email" },
     { key: "company.phone", value: "+255 XXX XXX XXX", group: "general", isPublic: true, label: "Company Phone" },
     { key: "company.address", value: "Dar es Salaam, Tanzania", group: "general", isPublic: true, label: "Company Address" },
-    { key: "currency.default", value: "TZS", group: "billing", isPublic: true, label: "Default Currency" },
+    // Billing
+    { key: "currency.default", value: "TZS", group: "billing", isPublic: true, label: "Default Currency", description: "ISO 4217 code — TZS for Tanzania Shillings" },
     { key: "invoice.due_days", value: "7", group: "billing", isPublic: false, label: "Invoice Due Days" },
     { key: "grace.period_days", value: "7", group: "billing", isPublic: false, label: "Grace Period Days" },
+    // Domains
     { key: "domain.renewal_reminder_days", value: "30,14,7,3", group: "domains", isPublic: false, label: "Renewal Reminder Days" },
+    // Integrations
     { key: "sandbox.mode", value: "true", group: "integrations", isPublic: false, label: "Sandbox Mode" },
+    // ── Selcom payment gateway ────────────────────────────────
+    { key: "selcom.api_key", value: "", group: "payment_gateway", isPublic: false, label: "Selcom API Key", description: "From your Selcom merchant portal" },
+    { key: "selcom.api_secret", value: "", group: "payment_gateway", isPublic: false, label: "Selcom API Secret", description: "Keep this secret — never share it" },
+    { key: "selcom.vendor_id", value: "", group: "payment_gateway", isPublic: false, label: "Selcom Vendor ID", description: "Your merchant/vendor ID allocated by Selcom" },
+    { key: "selcom.sandbox", value: "true", group: "payment_gateway", isPublic: false, label: "Selcom Sandbox Mode", description: "Set to false in production" },
+    { key: "selcom.webhook_secret", value: "", group: "payment_gateway", isPublic: false, label: "Webhook Secret", description: "Appended to the callback URL for extra security (optional)" },
+    // ── Exchange rates (TZS is base; others converted to TZS) ─
+    { key: "exchange.USD_TZS", value: "2550", group: "exchange_rates", isPublic: true, label: "USD → TZS Rate", description: "1 USD = ? TZS (admin-managed, updated manually)" },
+    { key: "exchange.EUR_TZS", value: "2750", group: "exchange_rates", isPublic: true, label: "EUR → TZS Rate", description: "1 EUR = ? TZS" },
+    { key: "exchange.GBP_TZS", value: "3200", group: "exchange_rates", isPublic: true, label: "GBP → TZS Rate", description: "1 GBP = ? TZS" },
+    { key: "exchange.KES_TZS", value: "19", group: "exchange_rates", isPublic: true, label: "KES → TZS Rate", description: "1 KES = ? TZS" },
+    { key: "exchange.ZAR_TZS", value: "140", group: "exchange_rates", isPublic: true, label: "ZAR → TZS Rate", description: "1 ZAR = ? TZS" },
+    { key: "exchange.auto_update", value: "false", group: "exchange_rates", isPublic: false, label: "Auto-Update Rates", description: "Placeholder — set to true once a live feed is wired" },
   ];
 
   for (const setting of settings) {

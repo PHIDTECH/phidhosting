@@ -1,24 +1,33 @@
 /**
  * Selcom Payment Gateway integration
- * Docs: https://docs.selcom.net/
+ * Docs: https://developers.selcommobile.com/
  *
- * Required .env variables:
+ * Required .env variables (or override via DB SystemSettings):
  *   SELCOM_API_KEY       — your Selcom API key
  *   SELCOM_API_SECRET    — your Selcom API secret
- *   SELCOM_VENDOR_ID     — your Selcom vendor ID
+ *   SELCOM_VENDOR_ID     — your Selcom vendor/merchant ID
  *   SELCOM_SANDBOX       — "true" for sandbox, "false" for production
+ *
+ * Selcom Checkout API supports:
+ *   • TZS and USD as currencies
+ *   • Mobile wallet push payments (M-Pesa, Airtel Money, Tigo Pesa, etc.)
+ *   • International card payments (Visa, Mastercard) — requires billing address
+ *
+ * For international (non-TZ) customers, prices are stored in TZS and converted
+ * to USD at the admin-configured exchange rate before submission.
  */
 import crypto from "crypto";
 
-const BASE_URL = process.env.SELCOM_SANDBOX === "false"
-  ? "https://apigw.selcom.net/c2b/v1"
-  : "https://apigw.selcom.net/c2b/v1";
+// ── Production base URL (same endpoint, Selcom controls sandbox via credentials)
+const BASE_URL = "https://apigw.selcom.net";
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface SelcomOrderParams {
-  amount: number;
-  currency: string;
+  amount: number;              // in the currency specified
+  currency: "TZS" | "USD";
   merchantTransactionId: string;
-  buyerPhone: string;
+  buyerPhone: string;          // international format, e.g. 255712345678
   buyerName: string;
   buyerEmail: string;
   invoiceId: string;
@@ -26,67 +35,181 @@ export interface SelcomOrderParams {
   redirectUrl: string;
   webhookUrl: string;
   noOfItems?: number;
+  // Billing address — required for card payments; optional for mobile-only
+  billing?: {
+    firstName: string;
+    lastName: string;
+    address1: string;
+    city: string;
+    region: string;
+    postcode: string;
+    country: string;   // ISO 3166 alpha-2, e.g. "TZ", "US", "GB"
+    phone: string;
+  };
 }
 
 export interface SelcomOrderResult {
   success: boolean;
   reference?: string;
-  paymentGatewayUrl?: string;
+  paymentGatewayUrl?: string;  // base64-decoded URL to redirect the customer to
+  gatewayBuyerUuid?: string;   // saved per-user for card token reuse
   error?: string;
   raw?: unknown;
 }
 
-function buildSignature(apiSecret: string, timestamp: string, nonce: string, body: Record<string, unknown>): string {
-  const sortedKeys = Object.keys(body).sort();
-  const paramStr = sortedKeys.map((k) => `${k}=${body[k]}`).join("&");
-  const signingStr = `${timestamp}${nonce}${paramStr}`;
-  return crypto.createHmac("sha256", apiSecret).update(signingStr).digest("base64");
+export interface SelcomStatusResult {
+  success: boolean;
+  status?: "PENDING" | "COMPLETED" | "CANCELLED" | "USERCANCELLED" | "REJECTED" | "INPROGRESS";
+  error?: string;
 }
 
-function getHeaders(apiKey: string, apiSecret: string, body: Record<string, unknown>) {
-  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const nonce = crypto.randomBytes(12).toString("hex");
-  const signature = buildSignature(apiSecret, timestamp, nonce, body);
+export interface SelcomConfig {
+  apiKey: string;
+  apiSecret: string;
+  vendorId: string;
+  sandbox: boolean;
+}
+
+// ── Signing (HS256) ───────────────────────────────────────────────────────────
+//
+// Official algorithm from docs:
+//   Step 1: timestamp=<ts>&field1=val1&field2=val2 (timestamp always first,
+//           then fields in the exact order listed in Signed-Fields)
+//   Step 2: Base64(HMAC_SHA256(signingString, apiSecret))
+//   Authorization: SELCOM <Base64(apiKey)>
+
+function makeTimestamp(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
+}
+
+function buildSigningString(timestamp: string, fields: string[], body: Record<string, unknown>): string {
+  const parts = [`timestamp=${timestamp}`];
+  for (const f of fields) {
+    // nested fields like "billing.firstname" are passed flat-encoded in Signed-Fields
+    // actual nested objects go in the body — only top-level keys are signed
+    const val = body[f];
+    if (val !== undefined) parts.push(`${f}=${val}`);
+  }
+  return parts.join("&");
+}
+
+function makeHeaders(
+  config: SelcomConfig,
+  signedFields: string[],
+  body: Record<string, unknown>
+): Record<string, string> {
+  const timestamp = makeTimestamp();
+  const signingString = buildSigningString(timestamp, signedFields, body);
+  const digest = crypto
+    .createHmac("sha256", config.apiSecret)
+    .update(signingString)
+    .digest("base64");
 
   return {
     "Content-Type": "application/json;charset=UTF-8",
-    "Authorization": `SELCOM ${apiKey}`,
+    "Authorization": `SELCOM ${Buffer.from(config.apiKey).toString("base64")}`,
     "Digest-Method": "HS256",
-    "Digest": signature,
+    "Digest": digest,
     "Timestamp": timestamp,
+    "Signed-Fields": signedFields.join(","),
     "Cache-Control": "no-cache",
   };
 }
 
-export async function createSelcomOrder(params: SelcomOrderParams): Promise<SelcomOrderResult> {
-  const apiKey = process.env.SELCOM_API_KEY;
-  const apiSecret = process.env.SELCOM_API_SECRET;
-  const vendorId = process.env.SELCOM_VENDOR_ID;
+// ── Config loader (env fallback; DB override applied in checkout route) ───────
 
-  if (!apiKey || !apiSecret || !vendorId) {
-    console.warn("[Selcom] SELCOM_API_KEY / SELCOM_API_SECRET / SELCOM_VENDOR_ID not set");
+export function getSelcomConfig(override?: Partial<SelcomConfig>): SelcomConfig | null {
+  const apiKey    = override?.apiKey    ?? process.env.SELCOM_API_KEY    ?? "";
+  const apiSecret = override?.apiSecret ?? process.env.SELCOM_API_SECRET ?? "";
+  const vendorId  = override?.vendorId  ?? process.env.SELCOM_VENDOR_ID  ?? "";
+  const sandbox   = override?.sandbox   ?? process.env.SELCOM_SANDBOX !== "false";
+
+  if (!apiKey || !apiSecret || !vendorId) return null;
+  return { apiKey, apiSecret, vendorId, sandbox };
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Normalise a phone number to Tanzanian/international format (no leading +). */
+export function normalisePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("0")) return "255" + digits.slice(1);
+  if (digits.startsWith("255")) return digits;
+  return digits; // already international, leave as-is
+}
+
+/** Decode a base64-encoded URL returned by Selcom. */
+function decodeSelcomUrl(encoded: string | undefined): string | undefined {
+  if (!encoded) return undefined;
+  try { return Buffer.from(encoded, "base64").toString("utf8"); }
+  catch { return encoded; }
+}
+
+// ── Create Order (full — supports cards + mobile wallets) ─────────────────────
+//
+// Use this when you have the customer's billing address (supports card payments
+// worldwide).  Selcom will display both mobile wallet and card options.
+
+export async function createSelcomOrder(
+  params: SelcomOrderParams,
+  override?: Partial<SelcomConfig>
+): Promise<SelcomOrderResult> {
+  const config = getSelcomConfig(override);
+  if (!config) {
     return { success: false, error: "Payment gateway not configured. Please contact support." };
   }
 
+  const phone = normalisePhone(params.buyerPhone);
+  const [firstName, ...rest] = params.buyerName.trim().split(/\s+/);
+  const lastName = rest.join(" ") || firstName;
+
+  // Build the flat body Selcom expects
   const body: Record<string, unknown> = {
-    vendor: vendorId,
+    vendor: config.vendorId,
     order_id: params.merchantTransactionId,
     buyer_email: params.buyerEmail,
     buyer_name: params.buyerName,
-    buyer_phone: params.buyerPhone.replace(/^0/, "255").replace(/^\+/, ""),
+    buyer_phone: phone,
     amount: Math.round(params.amount),
     currency: params.currency,
-    redirect_url: params.redirectUrl,
-    cancel_url: params.cancelUrl,
-    webhook: params.webhookUrl,
-    billing_ref: params.invoiceId,
+    redirect_url: Buffer.from(params.redirectUrl).toString("base64"),
+    cancel_url: Buffer.from(params.cancelUrl).toString("base64"),
+    webhook: Buffer.from(params.webhookUrl).toString("base64"),
+    buyer_remarks: "Service payment",
+    merchant_remarks: `Invoice ${params.invoiceId}`,
     no_of_items: params.noOfItems ?? 1,
+    header_colour: "#0F4C8A",
+    link_colour: "#0F4C8A",
+    button_colour: "#0F4C8A",
+    expiry: 60,
   };
 
+  // Billing object — required for card payments
+  const b = params.billing;
+  if (b) {
+    body["billing.firstname"] = b.firstName;
+    body["billing.lastname"]  = b.lastName;
+    body["billing.address_1"] = b.address1;
+    body["billing.city"]      = b.city;
+    body["billing.state_or_region"] = b.region;
+    body["billing.postcode_or_pobox"] = b.postcode;
+    body["billing.country"]   = b.country;
+    body["billing.phone"]     = normalisePhone(b.phone);
+  }
+
+  const signedFields = [
+    "vendor", "order_id", "buyer_email", "buyer_name", "buyer_phone",
+    "amount", "currency", "no_of_items",
+  ];
+
   try {
-    const headers = getHeaders(apiKey, apiSecret, body);
-    const res = await fetch(`${BASE_URL}/checkout/create-order-minimal-ext`, {
-      signal: AbortSignal.timeout(20000),
+    const headers = makeHeaders(config, signedFields, body);
+    const endpoint = b
+      ? "/c2b/v1/checkout/create-order"
+      : "/c2b/v1/checkout/create-order-minimal";
+
+    const res = await fetch(`${BASE_URL}${endpoint}`, {
+      signal: AbortSignal.timeout(25000),
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -96,14 +219,20 @@ export async function createSelcomOrder(params: SelcomOrderParams): Promise<Selc
       resultcode?: string;
       result?: string;
       message?: string;
-      data?: { payment_gateway_url?: string; reference?: string };
+      data?: Array<{
+        payment_gateway_url?: string;
+        gateway_buyer_uuid?: string;
+        reference?: string;
+      }>;
     };
 
     if (data.resultcode === "000" || data.result === "SUCCESS") {
+      const row = data.data?.[0];
       return {
         success: true,
-        reference: data.data?.reference,
-        paymentGatewayUrl: data.data?.payment_gateway_url,
+        reference: row?.reference ?? params.merchantTransactionId,
+        paymentGatewayUrl: decodeSelcomUrl(row?.payment_gateway_url),
+        gatewayBuyerUuid: row?.gateway_buyer_uuid,
       };
     }
 
@@ -111,35 +240,77 @@ export async function createSelcomOrder(params: SelcomOrderParams): Promise<Selc
     return { success: false, error: data.message || "Payment order creation failed.", raw: data };
   } catch (err) {
     console.error("[Selcom] Network error:", err);
-    return { success: false, error: "Payment gateway network error." };
+    return { success: false, error: "Payment gateway network error. Please try again." };
   }
 }
 
-export async function querySelcomOrder(orderId: string): Promise<{ success: boolean; status?: string; error?: string }> {
-  const apiKey = process.env.SELCOM_API_KEY;
-  const apiSecret = process.env.SELCOM_API_SECRET;
-  const vendorId = process.env.SELCOM_VENDOR_ID;
+// ── Query Order Status ────────────────────────────────────────────────────────
 
-  if (!apiKey || !apiSecret || !vendorId) {
-    return { success: false, error: "Payment gateway not configured." };
-  }
+export async function querySelcomOrder(
+  orderId: string,
+  override?: Partial<SelcomConfig>
+): Promise<SelcomStatusResult> {
+  const config = getSelcomConfig(override);
+  if (!config) return { success: false, error: "Payment gateway not configured." };
 
-  const body = { vendor: vendorId, order_id: orderId };
+  const body = { order_id: orderId };
+  const signedFields = ["order_id"];
 
   try {
-    const headers = getHeaders(apiKey, apiSecret, body);
-    const res = await fetch(`${BASE_URL}/checkout/order-status`, {
-      signal: AbortSignal.timeout(15000),
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-    const data = await res.json() as { resultcode?: string; data?: { payment_status?: string } };
+    const headers = makeHeaders(config, signedFields, body);
+    const res = await fetch(
+      `${BASE_URL}/c2b/v1/checkout/order-status?order_id=${encodeURIComponent(orderId)}`,
+      {
+        signal: AbortSignal.timeout(15000),
+        method: "GET",
+        headers,
+      }
+    );
+    const data = await res.json() as {
+      resultcode?: string;
+      data?: Array<{ payment_status?: string }>;
+    };
     if (data.resultcode === "000") {
-      return { success: true, status: data.data?.payment_status };
+      const status = data.data?.[0]?.payment_status as SelcomStatusResult["status"];
+      return { success: true, status };
     }
-    return { success: false, error: "Query failed." };
+    return { success: false, error: "Order status query failed." };
   } catch {
     return { success: false, error: "Network error." };
+  }
+}
+
+// ── Test connection (for admin) ───────────────────────────────────────────────
+
+export async function testSelcomConnection(
+  override?: Partial<SelcomConfig>
+): Promise<{ success: boolean; message: string }> {
+  const config = getSelcomConfig(override);
+  if (!config) return { success: false, message: "API key, secret and vendor ID are required." };
+
+  // List orders for today — a cheap read-only call to verify credentials
+  const today = new Date().toISOString().slice(0, 10);
+  const body = { fromdate: today, todate: today };
+  const signedFields = ["fromdate", "todate"];
+
+  try {
+    const headers = makeHeaders(config, signedFields, body);
+    const res = await fetch(
+      `${BASE_URL}/c2b/v1/checkout/list-orders?fromdate=${today}&todate=${today}`,
+      { signal: AbortSignal.timeout(10000), method: "GET", headers }
+    );
+    const data = await res.json() as { resultcode?: string; result?: string; message?: string };
+    if (data.resultcode === "000" || data.result === "SUCCESS") {
+      return { success: true, message: "Connection successful — Selcom API credentials are valid." };
+    }
+    return {
+      success: false,
+      message: `Selcom responded: ${data.message ?? data.result ?? "Unknown error"} (code ${data.resultcode})`,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: `Network error: ${err instanceof Error ? err.message : String(err)}`,
+    };
   }
 }

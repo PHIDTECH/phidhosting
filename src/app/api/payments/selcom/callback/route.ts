@@ -21,7 +21,12 @@ import { querySelcomOrder } from "@/lib/selcom";
  */
 export async function POST(req: NextRequest) {
   try {
-    const webhookSecret = process.env.SELCOM_WEBHOOK_SECRET;
+    // Webhook secret: DB setting takes precedence over .env
+    const dbSecret = await prisma.systemSetting
+      .findUnique({ where: { key: "selcom.webhook_secret" } })
+      .then((r) => r?.value || "")
+      .catch(() => "");
+    const webhookSecret = dbSecret || process.env.SELCOM_WEBHOOK_SECRET || "";
     if (webhookSecret) {
       const presented = new URL(req.url).searchParams.get("secret");
       if (presented !== webhookSecret) {
@@ -62,7 +67,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ result: "SUCCESS" });
     }
 
-    const selcomConfigured = !!(process.env.SELCOM_API_KEY && process.env.SELCOM_API_SECRET);
+    // Load Selcom credentials from DB (fall back to .env)
+    const cfgRows = await prisma.systemSetting.findMany({
+      where: { key: { in: ["selcom.api_key", "selcom.api_secret", "selcom.vendor_id", "selcom.sandbox"] } },
+    }).catch(() => [] as { key: string; value: string }[]);
+    const cfgMap = Object.fromEntries(cfgRows.map((r) => [r.key, r.value]));
+    const selcomOverride = {
+      apiKey:    cfgMap["selcom.api_key"]    || process.env.SELCOM_API_KEY    || "",
+      apiSecret: cfgMap["selcom.api_secret"] || process.env.SELCOM_API_SECRET || "",
+      vendorId:  cfgMap["selcom.vendor_id"]  || process.env.SELCOM_VENDOR_ID  || "",
+      sandbox:   (cfgMap["selcom.sandbox"] ?? process.env.SELCOM_SANDBOX ?? "true") !== "false",
+    };
+
+    const selcomConfigured = !!(selcomOverride.apiKey && selcomOverride.apiSecret);
     const allowUnverified = !selcomConfigured && process.env.SELCOM_ALLOW_UNVERIFIED_CALLBACK === "true";
 
     let verified: boolean;
@@ -73,7 +90,7 @@ export async function POST(req: NextRequest) {
         body.payment_status === "COMPLETED";
     } else {
       // Authoritative server-side verification — never trust the posted flags.
-      const status = await querySelcomOrder(orderId);
+      const status = await querySelcomOrder(orderId, selcomOverride);
       if (!status.success) {
         console.error(`[Selcom callback] order-status check failed for ${orderId}: ${status.error}`);
         return NextResponse.json({ result: "FAIL", message: "Verification failed" }, { status: 502 });
