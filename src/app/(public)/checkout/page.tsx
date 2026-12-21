@@ -17,6 +17,29 @@ const PERIOD_LABEL: Record<string, string> = {
   BIENNIALLY: "Every 2 years",
 };
 
+/** Returns how many months are in a billing period */
+function periodMonths(period: string): number {
+  if (period === "MONTHLY") return 1;
+  if (period === "ANNUALLY") return 12;
+  if (period === "BIENNIALLY") return 24;
+  return 1;
+}
+
+/**
+ * Returns a savings percentage for `period` relative to monthly pricing.
+ * Returns null when no monthly price exists or savings ≤ 0.
+ */
+function savingsPct(period: string, pricing: Price[]): number | null {
+  if (period === "MONTHLY") return null;
+  const monthly = pricing.find((p) => p.billingPeriod === "MONTHLY");
+  const target  = pricing.find((p) => p.billingPeriod === period);
+  if (!monthly || !target) return null;
+  const months  = periodMonths(period);
+  const wouldPay = monthly.price * months;
+  const save = ((wouldPay - target.price) / wouldPay) * 100;
+  return save > 0 ? Math.round(save) : null;
+}
+
 function CheckoutInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -80,7 +103,14 @@ function CheckoutInner() {
     }
     if (pkg) {
       const price = pkg.pricing.find((p) => p.billingPeriod === period);
-      return price ? [{ label: `${pkg.name} — ${domain || "your domain"} (${PERIOD_LABEL[period] ?? period})`, price: price.price }] : [];
+      if (!price) return [];
+      const months = periodMonths(period);
+      const periodNote = months === 1
+        ? "1 month"
+        : months === 12
+          ? "1 year"
+          : `${months} months`;
+      return [{ label: `${pkg.name} — ${domain || "your domain"} (${periodNote})`, price: price.price }];
     }
     return [];
   }, [type, domainInfos, pkg, period, domain]);
@@ -176,21 +206,58 @@ function CheckoutInner() {
               />
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Billing period</label>
-                <div className="flex gap-2">
-                  {pkg.pricing.map((p) => (
-                    <button
-                      key={p.billingPeriod}
-                      type="button"
-                      onClick={() => setPeriod(p.billingPeriod)}
-                      className={`px-4 py-2 rounded-lg text-sm font-medium border ${
-                        period === p.billingPeriod
-                          ? "bg-brand-600 text-white border-brand-600"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      {PERIOD_LABEL[p.billingPeriod] ?? p.billingPeriod} — {p.currency} {p.price.toFixed(2)}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-3">
+                  {pkg.pricing.map((p) => {
+                    const isSelected = period === p.billingPeriod;
+                    const months     = periodMonths(p.billingPeriod);
+                    const perMonth   = p.price / months;
+                    const save       = savingsPct(p.billingPeriod, pkg.pricing);
+                    return (
+                      <button
+                        key={p.billingPeriod}
+                        type="button"
+                        onClick={() => setPeriod(p.billingPeriod)}
+                        className={`relative flex flex-col items-start px-4 py-3 rounded-xl border-2 text-left min-w-[160px] transition-all ${
+                          isSelected
+                            ? "bg-brand-600 text-white border-brand-600 shadow-md"
+                            : "bg-white text-slate-700 border-slate-200 hover:border-brand-400 hover:bg-slate-50"
+                        }`}
+                      >
+                        {/* Savings badge */}
+                        {save !== null && (
+                          <span className={`absolute -top-2.5 -right-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full shadow ${
+                            isSelected ? "bg-white text-brand-600" : "bg-green-500 text-white"
+                          }`}>
+                            Save {save}%
+                          </span>
+                        )}
+
+                        {/* Period label */}
+                        <span className="text-xs font-semibold uppercase tracking-wide opacity-80">
+                          {PERIOD_LABEL[p.billingPeriod] ?? p.billingPeriod}
+                        </span>
+
+                        {/* Total price */}
+                        <span className="text-lg font-bold mt-0.5 leading-tight">
+                          {p.currency} {p.price.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+
+                        {/* Per-month equivalent for multi-month plans */}
+                        {months > 1 && (
+                          <span className={`text-xs mt-0.5 ${isSelected ? "opacity-75" : "text-slate-500"}`}>
+                            {p.currency} {perMonth.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/mo
+                          </span>
+                        )}
+
+                        {/* Billed note */}
+                        {months > 1 && (
+                          <span className={`text-[10px] mt-1 ${isSelected ? "opacity-60" : "text-slate-400"}`}>
+                            Billed {PERIOD_LABEL[p.billingPeriod]?.toLowerCase() ?? "once"}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </CardContent>

@@ -53,7 +53,10 @@ export default async function InvoicesPage() {
       {unpaidBalance > 0 && (
         <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
           Payment pending? Open the invoice to check its latest status before retrying.
-          Outstanding balance: <strong>${unpaidBalance.toFixed(2)}</strong>
+          Outstanding balance:{" "}
+          <strong>
+            TZS {unpaidBalance.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </strong>
         </div>
       )}
 
@@ -124,12 +127,13 @@ export default async function InvoicesPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 font-medium text-slate-900">
-                        ${inv.total.toFixed(2)}{" "}
-                        <span className="text-slate-400 font-normal text-xs">{inv.currency}</span>
+                        {inv.currency}{" "}
+                        {inv.total.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className={remaining > 0 ? "text-orange-600 font-medium" : "text-slate-400"}>
-                          ${remaining.toFixed(2)}
+                          {inv.currency}{" "}
+                          {remaining.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </td>
                       <td className="px-4 py-3.5">
