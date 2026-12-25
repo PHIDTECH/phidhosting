@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { domainExtensions, hostingPackages, emailPackages } from "./catalog";
 
 const prisma = new PrismaClient();
 
@@ -45,123 +46,21 @@ async function main() {
   });
   console.log("✓ Demo customer:", customer.email);
 
-  // ── Domain extensions ────────────────────────────────────────
-  const extensions = [
-    { tld: ".com", registrationPrice: 12.99, renewalPrice: 14.99, transferPrice: 12.99, isFeatured: true, sortOrder: 1 },
-    { tld: ".net", registrationPrice: 11.99, renewalPrice: 13.99, transferPrice: 11.99, isFeatured: true, sortOrder: 2 },
-    { tld: ".org", registrationPrice: 10.99, renewalPrice: 12.99, transferPrice: 10.99, isFeatured: true, sortOrder: 3 },
-    { tld: ".co.tz", registrationPrice: 24.99, renewalPrice: 24.99, transferPrice: null, isFeatured: true, sortOrder: 4, eligibilityReq: "Must have a business presence in Tanzania" },
-    { tld: ".or.tz", registrationPrice: 24.99, renewalPrice: 24.99, transferPrice: null, isFeatured: true, sortOrder: 5, eligibilityReq: "For registered organisations in Tanzania" },
-    { tld: ".ac.tz", registrationPrice: 24.99, renewalPrice: 24.99, transferPrice: null, sortOrder: 6, eligibilityReq: "For academic institutions in Tanzania" },
-    { tld: ".go.tz", registrationPrice: 24.99, renewalPrice: 24.99, transferPrice: null, sortOrder: 7, eligibilityReq: "For government entities in Tanzania" },
-    { tld: ".biz", registrationPrice: 10.99, renewalPrice: 12.99, transferPrice: 10.99, sortOrder: 8 },
-    { tld: ".info", registrationPrice: 9.99, renewalPrice: 11.99, transferPrice: 9.99, sortOrder: 9 },
-  ];
-
-  for (const ext of extensions) {
+  // ── Domain extensions (catalog: prisma/catalog.ts) ────────────
+  for (const ext of domainExtensions) {
     await prisma.domainExtension.upsert({
       where: { tld: ext.tld },
       // Never overwrite — prices are managed via Admin → Pricing
       update: {},
-      create: { ...ext, isActive: true, currency: "USD" },
+      create: { ...ext, isActive: true, currency: "TZS" },
     });
   }
-  console.log("✓ Domain extensions seeded:", extensions.length);
+  console.log("✓ Domain extensions seeded:", domainExtensions.length);
 
-  // ── Hosting packages ──────────────────────────────────────────
-  const hostingPackages = [
-    {
-      name: "BASIC",
-      slug: "basic",
-      shortDescription: "Perfect for small websites and personal projects",
-      description: "Get started with reliable hosting for your first website. Includes everything you need to get online.",
-      storageGB: 5,
-      bandwidthGB: 50,
-      maxWebsites: 1,
-      maxEmailAccounts: 5,
-      maxDatabases: 1,
-      maxSubdomains: 5,
-      sslIncluded: true,
-      dailyBackups: false,
-      features: JSON.stringify(["5 GB SSD Storage", "1 Website", "5 Email Accounts", "Free SSL Certificate", "cPanel Access", "1 Database"]),
-      cPanelPackageName: "phid_basic",
-      isFeatured: false,
-      sortOrder: 1,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 4.99  },
-        { billingPeriod: "ANNUALLY", price: 47.88 }, // 3.99/mo × 12 (save ~20%)
-      ],
-    },
-    {
-      name: "STARTER",
-      slug: "starter",
-      shortDescription: "Ideal for growing businesses and multiple projects",
-      description: "More resources for businesses that need flexibility. Host multiple websites with ample storage.",
-      storageGB: 10,
-      bandwidthGB: 100,
-      maxWebsites: 2,
-      maxEmailAccounts: 20,
-      maxDatabases: 5,
-      maxSubdomains: 20,
-      sslIncluded: true,
-      dailyBackups: false,
-      features: JSON.stringify(["10 GB SSD Storage", "2 Websites", "20 Email Accounts", "Free SSL Certificate", "cPanel Access", "5 Databases"]),
-      cPanelPackageName: "phid_starter",
-      isFeatured: true,
-      sortOrder: 2,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 8.99  },
-        { billingPeriod: "ANNUALLY", price: 83.88 }, // 6.99/mo × 12 (save ~22%)
-      ],
-    },
-    {
-      name: "BUSINESS",
-      slug: "business",
-      shortDescription: "Built for serious businesses with high performance needs",
-      description: "High performance hosting for businesses that demand reliability and speed.",
-      storageGB: 25,
-      bandwidthGB: 300,
-      maxWebsites: 5,
-      maxEmailAccounts: 100,
-      maxDatabases: 20,
-      maxSubdomains: 100,
-      sslIncluded: true,
-      dailyBackups: true,
-      features: JSON.stringify(["25 GB SSD Storage", "5 Websites", "Unlimited Email", "Free SSL Certificate", "cPanel Access", "20 Databases", "Daily Backups"]),
-      cPanelPackageName: "phid_business",
-      isFeatured: false,
-      sortOrder: 3,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 15.99  },
-        { billingPeriod: "ANNUALLY", price: 155.88 }, // 12.99/mo × 12 (save ~19%)
-      ],
-    },
-    {
-      name: "PREMIUM",
-      slug: "premium",
-      shortDescription: "Maximum resources for high-traffic websites",
-      description: "Our most powerful hosting plan for high-traffic websites and demanding applications.",
-      storageGB: 50,
-      bandwidthGB: 1000,
-      maxWebsites: 10,
-      maxEmailAccounts: -1,
-      maxDatabases: -1,
-      maxSubdomains: -1,
-      sslIncluded: true,
-      dailyBackups: true,
-      features: JSON.stringify(["50 GB SSD Storage", "10 Websites", "Unlimited Email", "Free SSL Certificate", "cPanel Access", "Unlimited Databases", "Daily Backups", "Priority Support"]),
-      cPanelPackageName: "phid_premium",
-      isFeatured: false,
-      sortOrder: 4,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 25.99  },
-        { billingPeriod: "ANNUALLY", price: 239.88 }, // 19.99/mo × 12 (save ~23%)
-      ],
-    },
-  ];
-
+  // ── Hosting packages (catalog: prisma/catalog.ts) ─────────────
   for (const pkg of hostingPackages) {
-    const { pricing, ...pkgData } = pkg;
+    const { pricing, features, ...rest } = pkg;
+    const pkgData = { ...rest, features: JSON.stringify(features) };
     const created = await prisma.hostingPackage.upsert({
       where: { slug: pkgData.slug },
       update: pkgData,
@@ -172,60 +71,16 @@ async function main() {
         where: { packageId_billingPeriod: { packageId: created.id, billingPeriod: price.billingPeriod } },
         // Never overwrite — prices are managed via Admin → Pricing
         update: {},
-        create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, currency: "USD", isActive: true },
+        create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, compareAtPrice: price.compareAtPrice ?? null, currency: "TZS", isActive: true },
       });
     }
   }
   console.log("✓ Hosting packages seeded:", hostingPackages.length);
 
-  // ── Email packages ────────────────────────────────────────────
-  const emailPackages = [
-    {
-      name: "EMAIL BASIC",
-      slug: "email-basic",
-      shortDescription: "Professional email for small teams",
-      maxMailboxes: 5,
-      mailboxQuotaGB: 2,
-      hasWebmail: true, hasImap: true, hasSmtp: true,
-      features: JSON.stringify(["5 Mailboxes", "2 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection"]),
-      isFeatured: false, sortOrder: 1,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 4.99  },
-        { billingPeriod: "ANNUALLY", price: 47.88 }, // 3.99/mo × 12 (save ~20%)
-      ],
-    },
-    {
-      name: "EMAIL BUSINESS",
-      slug: "email-business",
-      shortDescription: "Business email for growing companies",
-      maxMailboxes: 20,
-      mailboxQuotaGB: 5,
-      hasWebmail: true, hasImap: true, hasSmtp: true,
-      features: JSON.stringify(["20 Mailboxes", "5 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection", "Email Aliases"]),
-      isFeatured: true, sortOrder: 2,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 12.99  },
-        { billingPeriod: "ANNUALLY", price: 119.88 }, // 9.99/mo × 12 (save ~23%)
-      ],
-    },
-    {
-      name: "EMAIL ENTERPRISE",
-      slug: "email-enterprise",
-      shortDescription: "Enterprise email for large organisations",
-      maxMailboxes: 50,
-      mailboxQuotaGB: 10,
-      hasWebmail: true, hasImap: true, hasSmtp: true,
-      features: JSON.stringify(["50 Mailboxes", "10 GB Per Mailbox", "Webmail Access", "IMAP & SMTP", "Spam Protection", "Email Aliases", "Priority Support"]),
-      isFeatured: false, sortOrder: 3,
-      pricing: [
-        { billingPeriod: "MONTHLY",  price: 29.99  },
-        { billingPeriod: "ANNUALLY", price: 299.88 }, // 24.99/mo × 12 (save ~17%)
-      ],
-    },
-  ];
-
+  // ── Email packages (catalog: prisma/catalog.ts) ───────────────
   for (const pkg of emailPackages) {
-    const { pricing, ...pkgData } = pkg;
+    const { pricing, features, ...rest } = pkg;
+    const pkgData = { ...rest, features: JSON.stringify(features) };
     const created = await prisma.emailPackage.upsert({
       where: { slug: pkgData.slug },
       update: pkgData,
@@ -236,7 +91,7 @@ async function main() {
         where: { packageId_billingPeriod: { packageId: created.id, billingPeriod: price.billingPeriod } },
         // Never overwrite — prices are managed via Admin → Pricing
         update: {},
-        create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, currency: "USD", isActive: true },
+        create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, compareAtPrice: price.compareAtPrice ?? null, currency: "TZS", isActive: true },
       });
     }
   }

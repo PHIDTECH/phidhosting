@@ -12,6 +12,7 @@ import { formatCurrency, billingPeriodLabel } from "@/lib/utils";
 interface PackagePrice {
   billingPeriod: string;
   price: number;
+  compareAtPrice: number | null;
   currency: string;
 }
 
@@ -193,21 +194,19 @@ export default function EmailHostingPage() {
                     <div className="mb-6">
                       {priceObj ? (
                         <>
-                          {/* Show per-month equivalent for annual plans */}
                           {priceObj.billingPeriod === "ANNUALLY" ? (
                             <>
                               <div className="flex items-baseline gap-1">
                                 <span className="text-3xl font-bold text-slate-900">
-                                  {formatCurrency(priceObj.price / 12, priceObj.currency)}
-                                </span>
-                                <span className="text-sm text-slate-400">/mo</span>
-                              </div>
-                              <p className="text-xs text-slate-500 mt-1">
-                                Billed annually{" "}
-                                <span className="font-semibold text-slate-700">
                                   {formatCurrency(priceObj.price, priceObj.currency)}
                                 </span>
-                                /yr
+                                <span className="text-sm text-slate-400">/yr</span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {formatCurrency(priceObj.price / 12, priceObj.currency)}/mo
+                                {priceObj.compareAtPrice && priceObj.compareAtPrice > priceObj.price
+                                  ? ` · Save ${formatCurrency(priceObj.compareAtPrice - priceObj.price, priceObj.currency)}`
+                                  : " billed annually"}
                               </p>
                             </>
                           ) : (

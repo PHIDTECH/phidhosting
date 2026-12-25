@@ -13,6 +13,7 @@ import { formatCurrency, billingPeriodLabel } from "@/lib/utils";
 interface PackagePrice {
   billingPeriod: string;
   price: number;
+  compareAtPrice: number | null;
   currency: string;
 }
 
@@ -84,7 +85,7 @@ function HostingPageInner() {
             </h1>
             <p className="text-slate-300 text-lg mb-8">
               Supercharge your website with cPanel hosting, free SSL, and 99.9% uptime guarantee.
-              Plans starting from just $3.99/month.
+              Plans starting from just TZS 8,250/month.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <a href="#packages">
@@ -156,8 +157,8 @@ function HostingPageInner() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[1, 2, 3, 4].map((i) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
+              {[1, 2, 3].map((i) => (
                 <div key={i} className="card p-6 animate-pulse">
                   <div className="h-4 bg-slate-200 rounded mb-4" />
                   <div className="h-8 bg-slate-200 rounded mb-6" />
@@ -166,7 +167,7 @@ function HostingPageInner() {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
               {packages.map((pkg) => {
                 const priceObj = getPrice(pkg);
                 const features: string[] = JSON.parse(pkg.features || "[]");
@@ -200,16 +201,15 @@ function HostingPageInner() {
                             <>
                               <div className="flex items-baseline gap-1">
                                 <span className="text-3xl font-bold text-slate-900">
-                                  {formatCurrency(priceObj.price / 12, priceObj.currency)}
-                                </span>
-                                <span className="text-sm text-slate-400">/mo</span>
-                              </div>
-                              <p className="text-xs text-slate-500 mt-1">
-                                Billed annually{" "}
-                                <span className="font-semibold text-slate-700">
                                   {formatCurrency(priceObj.price, priceObj.currency)}
                                 </span>
-                                /yr
+                                <span className="text-sm text-slate-400">/yr</span>
+                              </div>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {formatCurrency(priceObj.price / 12, priceObj.currency)}/mo
+                                {priceObj.compareAtPrice && priceObj.compareAtPrice > priceObj.price
+                                  ? ` · Save ${formatCurrency(priceObj.compareAtPrice - priceObj.price, priceObj.currency)}`
+                                  : " billed annually"}
                               </p>
                             </>
                           ) : (

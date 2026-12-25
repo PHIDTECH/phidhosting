@@ -119,7 +119,7 @@ export default async function PricingPage() {
               View full details <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 max-w-4xl">
             {hostingPackages.map((pkg) => {
               const p = getAnnualPrice(pkg.pricing);
               const features: string[] = JSON.parse(pkg.features || "[]");

@@ -12,7 +12,7 @@ interface Package {
   shortDescription: string;
   features: string;
   isFeatured: boolean;
-  pricing: { billingPeriod: string; price: number; currency: string }[];
+  pricing: { billingPeriod: string; price: number; compareAtPrice: number | null; currency: string }[];
 }
 
 export function HostingPackages() {
@@ -63,8 +63,8 @@ export function HostingPackages() {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((i) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
+            {[1, 2, 3].map((i) => (
               <div key={i} className="card p-6 animate-pulse">
                 <div className="h-4 bg-slate-200 rounded mb-4" />
                 <div className="h-8 bg-slate-200 rounded mb-6" />
@@ -73,7 +73,7 @@ export function HostingPackages() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
             {packages.map((pkg) => {
               const priceObj = getPrice(pkg);
               const features: string[] = JSON.parse(pkg.features || "[]");
@@ -102,11 +102,19 @@ export function HostingPackages() {
                           <span className="text-3xl font-bold text-slate-900">
                             {formatCurrency(priceObj.price, priceObj.currency)}
                           </span>
-                          <span className="text-sm text-slate-400">/mo</span>
+                          <span className="text-sm text-slate-400">
+                            /{priceObj.billingPeriod === "MONTHLY" ? "mo" : "yr"}
+                          </span>
                         </div>
-                        <p className="text-xs text-slate-400 mt-1">
-                          Billed {billingPeriodLabel(priceObj.billingPeriod).toLowerCase()}
-                        </p>
+                        {priceObj.compareAtPrice && priceObj.compareAtPrice > priceObj.price ? (
+                          <p className="text-xs font-medium text-accent-600 mt-1">
+                            Save {formatCurrency(priceObj.compareAtPrice - priceObj.price, priceObj.currency)}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-slate-400 mt-1">
+                            Billed {billingPeriodLabel(priceObj.billingPeriod).toLowerCase()}
+                          </p>
+                        )}
                       </>
                     ) : (
                       <p className="text-slate-400 text-sm">Price on request</p>
