@@ -27,7 +27,33 @@ type PriceRow = {
   isActive: boolean;
 };
 
-type Pkg = { id: string; name: string; slug: string; prices: PriceRow[] };
+type HostingPkg = {
+  id: string;
+  name: string;
+  slug: string;
+  shortDescription: string | null;
+  storageGB: number;
+  bandwidthGB: number | null;
+  maxWebsites: number;
+  maxEmailAccounts: number | null;
+  maxDatabases: number | null;
+  maxSubdomains: number | null;
+  isFeatured: boolean;
+  isActive: boolean;
+  prices: PriceRow[];
+};
+
+type EmailPkg = {
+  id: string;
+  name: string;
+  slug: string;
+  shortDescription: string | null;
+  maxMailboxes: number;
+  mailboxQuotaGB: number;
+  isFeatured: boolean;
+  isActive: boolean;
+  prices: PriceRow[];
+};
 
 const PERIOD_LABELS: Record<string, string> = {
   MONTHLY: "Monthly",
@@ -38,6 +64,23 @@ const PERIOD_LABELS: Record<string, string> = {
 };
 
 const num = (v: string) => (v === "" ? 0 : parseFloat(v));
+const intOrNull = (v: string) => (v === "" ? null : parseInt(v, 10));
+
+const fmt = (n: number, currency: string) =>
+  `${currency} ${n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+
+/** Same presentation as the storefront cards: "TZS 99,000/yr · ≈ 8,250/mo · Save 21,000" */
+function previewText(pr: PriceRow): string {
+  const suffix = pr.billingPeriod === "MONTHLY" ? "mo" : "yr";
+  const parts = [`${fmt(pr.price, pr.currency)}/${suffix}`];
+  if (pr.billingPeriod === "ANNUALLY") {
+    parts.push(`≈ ${fmt(Math.round(pr.price / 12), pr.currency)}/mo`);
+  }
+  if (pr.compareAtPrice && pr.compareAtPrice > pr.price) {
+    parts.push(`Save ${fmt(pr.compareAtPrice - pr.price, pr.currency)}`);
+  }
+  return parts.join("  ·  ");
+}
 
 function MoneyInput({
   value,
@@ -56,7 +99,29 @@ function MoneyInput({
       value={value ?? ""}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value === "" ? null : num(e.target.value))}
-      className="w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+      className="w-24 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+    />
+  );
+}
+
+function IntInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: number | null;
+  onChange: (n: number | null) => void;
+  placeholder?: string;
+}) {
+  return (
+    <input
+      type="number"
+      min="0"
+      step="1"
+      value={value ?? ""}
+      placeholder={placeholder}
+      onChange={(e) => onChange(intOrNull(e.target.value))}
+      className="w-20 rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
     />
   );
 }
@@ -79,14 +144,42 @@ function CurrencyInput({
   );
 }
 
+function TextInput({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  className?: string;
+}) {
+  return (
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={`rounded-md border border-gray-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none ${className ?? ""}`}
+    />
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="text-[11px] font-medium uppercase tracking-wide text-gray-500">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function PricingClient({
   extensions: initExts,
   hostingPackages: initHosting,
   emailPackages: initEmail,
 }: {
   extensions: Ext[];
-  hostingPackages: Pkg[];
-  emailPackages: Pkg[];
+  hostingPackages: HostingPkg[];
+  emailPackages: EmailPkg[];
 }) {
   const router = useRouter();
   const [extensions, setExtensions] = useState(initExts);
@@ -99,13 +192,22 @@ export function PricingClient({
   const setExt = (id: string, patch: Partial<Ext>) =>
     setExtensions((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
-  const setPkgPrice = (
-    list: Pkg[],
-    setList: (f: (xs: Pkg[]) => Pkg[]) => void,
-    priceId: string,
-    patch: Partial<PriceRow>
-  ) =>
-    setList((xs) =>
+  const setHostingPkg = (id: string, patch: Partial<HostingPkg>) =>
+    setHosting((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  const setEmailPkg = (id: string, patch: Partial<EmailPkg>) =>
+    setEmail((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  const setHostingPrice = (priceId: string, patch: Partial<PriceRow>) =>
+    setHosting((xs) =>
+      xs.map((p) => ({
+        ...p,
+        prices: p.prices.map((pr) => (pr.id === priceId ? { ...pr, ...patch } : pr)),
+      }))
+    );
+
+  const setEmailPrice = (priceId: string, patch: Partial<PriceRow>) =>
+    setEmail((xs) =>
       xs.map((p) => ({
         ...p,
         prices: p.prices.map((pr) => (pr.id === priceId ? { ...pr, ...patch } : pr)),
@@ -128,6 +230,28 @@ export function PricingClient({
             currency: e.currency,
             isActive: e.isActive,
             isFeatured: e.isFeatured,
+          })),
+          hostingPackages: hosting.map((p) => ({
+            id: p.id,
+            name: p.name,
+            shortDescription: p.shortDescription,
+            storageGB: p.storageGB,
+            bandwidthGB: p.bandwidthGB,
+            maxWebsites: p.maxWebsites,
+            maxEmailAccounts: p.maxEmailAccounts,
+            maxDatabases: p.maxDatabases,
+            maxSubdomains: p.maxSubdomains,
+            isFeatured: p.isFeatured,
+            isActive: p.isActive,
+          })),
+          emailPackages: email.map((p) => ({
+            id: p.id,
+            name: p.name,
+            shortDescription: p.shortDescription,
+            maxMailboxes: p.maxMailboxes,
+            mailboxQuotaGB: p.mailboxQuotaGB,
+            isFeatured: p.isFeatured,
+            isActive: p.isActive,
           })),
           hostingPrices: hosting.flatMap((p) =>
             p.prices.map((pr) => ({
@@ -163,99 +287,66 @@ export function PricingClient({
     }
   }
 
-  const PackageSection = ({
-    title,
-    icon: Icon,
-    packages,
-    setList,
+  const PriceTable = ({
+    prices,
+    onChange,
   }: {
-    title: string;
-    icon: React.ElementType;
-    packages: Pkg[];
-    setList: (f: (xs: Pkg[]) => Pkg[]) => void;
+    prices: PriceRow[];
+    onChange: (priceId: string, patch: Partial<PriceRow>) => void;
   }) => (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Icon className="h-4 w-4 text-brand-600" /> {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {packages.map((p) => (
-          <div key={p.id}>
-            <p className="mb-2 text-sm font-semibold text-navy-900">
-              {p.name} <span className="font-normal text-gray-400">/{p.slug}</span>
-            </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-gray-500">
-                    <th className="py-1 pr-3 font-medium">Period</th>
-                    <th className="py-1 pr-3 font-medium">Price</th>
-                    <th className="py-1 pr-3 font-medium">Compare-at</th>
-                    <th className="py-1 pr-3 font-medium">Currency</th>
-                    <th className="py-1 font-medium">Active</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.prices.map((pr) => (
-                    <tr key={pr.id} className="border-b last:border-0">
-                      <td className="py-2 pr-3 text-gray-700">
-                        {PERIOD_LABELS[pr.billingPeriod] || pr.billingPeriod}
-                      </td>
-                      <td className="py-2 pr-3">
-                        <MoneyInput
-                          value={pr.price}
-                          onChange={(n) =>
-                            setPkgPrice(packages, setList, pr.id, { price: n ?? 0 })
-                          }
-                        />
-                      </td>
-                      <td className="py-2 pr-3">
-                        <MoneyInput
-                          value={pr.compareAtPrice}
-                          placeholder="—"
-                          onChange={(n) =>
-                            setPkgPrice(packages, setList, pr.id, { compareAtPrice: n })
-                          }
-                        />
-                      </td>
-                      <td className="py-2 pr-3">
-                        <CurrencyInput
-                          value={pr.currency}
-                          onChange={(v) =>
-                            setPkgPrice(packages, setList, pr.id, { currency: v })
-                          }
-                        />
-                      </td>
-                      <td className="py-2">
-                        <input
-                          type="checkbox"
-                          checked={pr.isActive}
-                          onChange={(e) =>
-                            setPkgPrice(packages, setList, pr.id, {
-                              isActive: e.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 accent-brand-600"
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                  {p.prices.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="py-2 text-xs text-gray-400">
-                        No price rows — add them via the seed script.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left text-xs text-gray-500">
+            <th className="py-1 pr-3 font-medium">Period</th>
+            <th className="py-1 pr-3 font-medium">Price</th>
+            <th className="py-1 pr-3 font-medium">Compare-at</th>
+            <th className="py-1 pr-3 font-medium">Currency</th>
+            <th className="py-1 pr-3 font-medium">Shown on site as</th>
+            <th className="py-1 font-medium">Active</th>
+          </tr>
+        </thead>
+        <tbody>
+          {prices.map((pr) => (
+            <tr key={pr.id} className="border-b last:border-0">
+              <td className="py-2 pr-3 whitespace-nowrap text-gray-700">
+                {PERIOD_LABELS[pr.billingPeriod] || pr.billingPeriod}
+              </td>
+              <td className="py-2 pr-3">
+                <MoneyInput
+                  value={pr.price}
+                  onChange={(n) => onChange(pr.id, { price: n ?? 0 })}
+                />
+              </td>
+              <td className="py-2 pr-3">
+                <MoneyInput
+                  value={pr.compareAtPrice}
+                  placeholder="—"
+                  onChange={(n) => onChange(pr.id, { compareAtPrice: n })}
+                />
+              </td>
+              <td className="py-2 pr-3">
+                <CurrencyInput
+                  value={pr.currency}
+                  onChange={(v) => onChange(pr.id, { currency: v })}
+                />
+              </td>
+              <td className="py-2 pr-3 whitespace-nowrap text-xs font-medium text-brand-700">
+                {previewText(pr)}
+              </td>
+              <td className="py-2">
+                <input
+                  type="checkbox"
+                  checked={pr.isActive}
+                  onChange={(e) => onChange(pr.id, { isActive: e.target.checked })}
+                  className="h-4 w-4 accent-brand-600"
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 
   return (
@@ -266,7 +357,7 @@ export function PricingClient({
             <Tag className="h-6 w-6 text-brand-600" /> Pricing
           </h1>
           <p className="mt-1 text-sm text-gray-500">
-            Edit prices shown on the homepage, pricing page, and checkout.
+            Edit packages and prices shown on the homepage, pricing page, and checkout.
           </p>
         </div>
         <Button onClick={handleSave} disabled={saving}>
@@ -281,24 +372,163 @@ export function PricingClient({
       )}
       {saved && (
         <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-          <CheckCircle className="h-4 w-4" /> Prices updated — live immediately.
+          <CheckCircle className="h-4 w-4" /> Updated — live on the site immediately.
         </div>
       )}
 
-      <PackageSection
-        title="Hosting Packages"
-        icon={Server}
-        packages={hosting}
-        setList={setHosting}
-      />
+      {/* ── Hosting packages ─────────────────────────────── */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Server className="h-4 w-4 text-brand-600" /> Hosting Packages
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-8">
+          {hosting.map((p) => (
+            <div key={p.id} className={p.isActive ? "" : "opacity-50"}>
+              <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+                <Field label="Plan name">
+                  <TextInput
+                    value={p.name}
+                    onChange={(v) => setHostingPkg(p.id, { name: v })}
+                    className="w-44 font-semibold"
+                  />
+                </Field>
+                <Field label="Tagline">
+                  <TextInput
+                    value={p.shortDescription ?? ""}
+                    onChange={(v) => setHostingPkg(p.id, { shortDescription: v })}
+                    className="w-64"
+                  />
+                </Field>
+                <Field label="Storage (GB)">
+                  <IntInput
+                    value={p.storageGB}
+                    onChange={(n) => setHostingPkg(p.id, { storageGB: n ?? 0 })}
+                  />
+                </Field>
+                <Field label="Bandwidth (GB, blank=∞ )">
+                  <IntInput
+                    value={p.bandwidthGB}
+                    placeholder="∞"
+                    onChange={(n) => setHostingPkg(p.id, { bandwidthGB: n })}
+                  />
+                </Field>
+                <Field label="Websites">
+                  <IntInput
+                    value={p.maxWebsites}
+                    onChange={(n) => setHostingPkg(p.id, { maxWebsites: n ?? 0 })}
+                  />
+                </Field>
+                <Field label="Email accts">
+                  <IntInput
+                    value={p.maxEmailAccounts}
+                    placeholder="∞"
+                    onChange={(n) => setHostingPkg(p.id, { maxEmailAccounts: n })}
+                  />
+                </Field>
+                <Field label="Databases">
+                  <IntInput
+                    value={p.maxDatabases}
+                    placeholder="∞"
+                    onChange={(n) => setHostingPkg(p.id, { maxDatabases: n })}
+                  />
+                </Field>
+                <Field label="Subdomains">
+                  <IntInput
+                    value={p.maxSubdomains}
+                    placeholder="∞"
+                    onChange={(n) => setHostingPkg(p.id, { maxSubdomains: n })}
+                  />
+                </Field>
+                <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={p.isFeatured}
+                    onChange={(e) => setHostingPkg(p.id, { isFeatured: e.target.checked })}
+                    className="h-4 w-4 accent-brand-600"
+                  />
+                  Most Popular
+                </label>
+                <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={p.isActive}
+                    onChange={(e) => setHostingPkg(p.id, { isActive: e.target.checked })}
+                    className="h-4 w-4 accent-brand-600"
+                  />
+                  Active
+                </label>
+              </div>
+              <PriceTable prices={p.prices} onChange={setHostingPrice} />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
-      <PackageSection
-        title="Email Packages"
-        icon={Mail}
-        packages={email}
-        setList={setEmail}
-      />
+      {/* ── Email packages ───────────────────────────────── */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Mail className="h-4 w-4 text-brand-600" /> Email Packages
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-8">
+          {email.map((p) => (
+            <div key={p.id} className={p.isActive ? "" : "opacity-50"}>
+              <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+                <Field label="Plan name">
+                  <TextInput
+                    value={p.name}
+                    onChange={(v) => setEmailPkg(p.id, { name: v })}
+                    className="w-44 font-semibold"
+                  />
+                </Field>
+                <Field label="Tagline">
+                  <TextInput
+                    value={p.shortDescription ?? ""}
+                    onChange={(v) => setEmailPkg(p.id, { shortDescription: v })}
+                    className="w-72"
+                  />
+                </Field>
+                <Field label="Mailboxes">
+                  <IntInput
+                    value={p.maxMailboxes}
+                    onChange={(n) => setEmailPkg(p.id, { maxMailboxes: n ?? 0 })}
+                  />
+                </Field>
+                <Field label="Quota (GB/mailbox)">
+                  <IntInput
+                    value={p.mailboxQuotaGB}
+                    onChange={(n) => setEmailPkg(p.id, { mailboxQuotaGB: n ?? 0 })}
+                  />
+                </Field>
+                <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={p.isFeatured}
+                    onChange={(e) => setEmailPkg(p.id, { isFeatured: e.target.checked })}
+                    className="h-4 w-4 accent-brand-600"
+                  />
+                  Most Popular
+                </label>
+                <label className="flex items-center gap-1.5 pb-1 text-xs text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={p.isActive}
+                    onChange={(e) => setEmailPkg(p.id, { isActive: e.target.checked })}
+                    className="h-4 w-4 accent-brand-600"
+                  />
+                  Active
+                </label>
+              </div>
+              <PriceTable prices={p.prices} onChange={setEmailPrice} />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
+      {/* ── Domain extensions ────────────────────────────── */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -315,6 +545,7 @@ export function PricingClient({
                   <th className="py-1 pr-3 font-medium">Renewal</th>
                   <th className="py-1 pr-3 font-medium">Transfer</th>
                   <th className="py-1 pr-3 font-medium">Currency</th>
+                  <th className="py-1 pr-3 font-medium">Shown on site as</th>
                   <th className="py-1 pr-3 font-medium">Featured</th>
                   <th className="py-1 font-medium">Active</th>
                 </tr>
@@ -328,9 +559,7 @@ export function PricingClient({
                     <td className="py-2 pr-3">
                       <MoneyInput
                         value={e.registrationPrice}
-                        onChange={(n) =>
-                          setExt(e.id, { registrationPrice: n ?? 0 })
-                        }
+                        onChange={(n) => setExt(e.id, { registrationPrice: n ?? 0 })}
                       />
                     </td>
                     <td className="py-2 pr-3">
@@ -352,13 +581,14 @@ export function PricingClient({
                         onChange={(v) => setExt(e.id, { currency: v })}
                       />
                     </td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-xs font-medium text-brand-700">
+                      {fmt(e.registrationPrice, e.currency)}/yr
+                    </td>
                     <td className="py-2 pr-3">
                       <input
                         type="checkbox"
                         checked={e.isFeatured}
-                        onChange={(ev) =>
-                          setExt(e.id, { isFeatured: ev.target.checked })
-                        }
+                        onChange={(ev) => setExt(e.id, { isFeatured: ev.target.checked })}
                         className="h-4 w-4 accent-brand-600"
                       />
                     </td>
