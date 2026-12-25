@@ -38,7 +38,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "File too large — max 2 MB" }, { status: 400 });
   }
 
-  const uploadsDir = path.join(process.cwd(), "public", "uploads");
+  // Stored outside public/ — Next only serves public assets that exist at
+  // build time; /uploads/* is served by src/app/uploads/[...file]/route.ts
+  const uploadsDir = path.join(process.cwd(), "uploads");
   await mkdir(uploadsDir, { recursive: true });
 
   const filename = `logo-${Date.now()}.${ext}`;
