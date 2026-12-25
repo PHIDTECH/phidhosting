@@ -232,8 +232,8 @@ export async function createSelcomOrder(
   try {
     const headers = makeHeaders(config, signedFields, body);
     const endpoint = b
-      ? "/c2b/v1/checkout/create-order"
-      : "/c2b/v1/checkout/create-order-minimal";
+      ? "/v1/checkout/create-order"
+      : "/v1/checkout/create-order-minimal";
 
     const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
     const url = `${baseUrl}${endpoint}`;
@@ -303,7 +303,7 @@ export async function querySelcomOrder(
     const headers = makeHeaders(config, signedFields, body);
     const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
     const res = await fetch(
-      `${baseUrl}/c2b/v1/checkout/order-status?order_id=${encodeURIComponent(orderId)}`,
+      `${baseUrl}/v1/checkout/order-status?order_id=${encodeURIComponent(orderId)}`,
       {
         signal: AbortSignal.timeout(15000),
         method: "GET",
@@ -341,7 +341,7 @@ export async function testSelcomConnection(
     const headers = makeHeaders(config, signedFields, body);
     const baseUrl = config.sandbox ? SELCOM_SANDBOX_URL : SELCOM_PRODUCTION_URL;
     const res = await fetch(
-      `${baseUrl}/c2b/v1/checkout/list-orders?fromdate=${today}&todate=${today}`,
+      `${baseUrl}/v1/checkout/list-orders?fromdate=${today}&todate=${today}`,
       { signal: AbortSignal.timeout(10000), method: "GET", headers }
     );
     const data = await res.json() as { resultcode?: string; result?: string; message?: string };
