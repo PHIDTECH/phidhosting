@@ -64,8 +64,8 @@ export default async function AdminFinancePage({
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { label: "Total Revenue Collected", value: `$${totalRevenueVal.toFixed(2)}`, icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
-          { label: "Outstanding Balance", value: `$${pendingRevenueVal.toFixed(2)}`, icon: FileText, color: "text-orange-600", bg: "bg-orange-50" },
+          { label: "Total Revenue Collected", value: `TZS ${totalRevenueVal.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
+          { label: "Outstanding Balance", value: `TZS ${pendingRevenueVal.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, icon: FileText, color: "text-orange-600", bg: "bg-orange-50" },
           { label: "Total Invoices", value: invoices.length, icon: CreditCard, color: "text-brand-600", bg: "bg-brand-50" },
         ].map((s) => (
           <Card key={s.label}>
@@ -121,10 +121,10 @@ export default async function AdminFinancePage({
                           <p>{inv.user.name ?? "—"}</p>
                           <p className="text-xs text-slate-400">{inv.user.email}</p>
                         </td>
-                        <td>${inv.total.toFixed(2)}</td>
-                        <td>${inv.amountPaid.toFixed(2)}</td>
+                        <td>{inv.currency} {inv.total.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td>{inv.currency} {inv.amountPaid.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td className={inv.total - inv.amountPaid > 0 ? "text-orange-600 font-medium" : "text-green-600"}>
-                          ${(inv.total - inv.amountPaid).toFixed(2)}
+                          {inv.currency} {(inv.total - inv.amountPaid).toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
                         <td>{format(new Date(inv.dueDate), "dd MMM yyyy")}</td>
                         <td><span className={sBadge(inv.status)}>{inv.status}</span></td>
@@ -156,7 +156,7 @@ export default async function AdminFinancePage({
                           <p className="text-xs text-slate-400">{p.user.email}</p>
                         </td>
                         <td className="text-xs">{p.invoice?.invoiceNumber ?? "—"}</td>
-                        <td className="font-medium">${p.amount.toFixed(2)}</td>
+                        <td className="font-medium">{p.currency} {p.amount.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td>{p.gateway?.name ?? p.method ?? "—"}</td>
                         <td>{format(new Date(p.createdAt), "dd MMM yyyy")}</td>
                         <td><span className={sBadge(p.status)}>{p.status}</span></td>

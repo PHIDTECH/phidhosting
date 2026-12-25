@@ -117,7 +117,7 @@ export default async function CustomerDetailPage({
         renderRow={(inv) => (
           <tr key={inv.id}>
             <td className="font-medium">{inv.invoiceNumber}</td>
-            <td>${inv.total.toFixed(2)}</td>
+            <td>{inv.currency} {inv.total.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
             <td>{format(new Date(inv.createdAt), "dd MMM yyyy")}</td>
             <td><span className={sBadge(inv.status)}>{inv.status}</span></td>
           </tr>

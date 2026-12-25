@@ -75,10 +75,8 @@ export default async function PaymentsPage() {
                       </td>
                       <td>{pmt.invoice.invoiceNumber}</td>
                       <td className="font-medium">
-                        ${pmt.amount.toFixed(2)}{" "}
-                        <span className="text-slate-400 font-normal text-xs">
-                          {pmt.currency}
-                        </span>
+                        {pmt.currency}{" "}
+                        {pmt.amount.toLocaleString("en-TZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td>
                         {pmt.method ?? pmt.gateway?.name ?? "—"}
