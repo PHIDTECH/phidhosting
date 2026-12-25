@@ -96,7 +96,7 @@ export const hostingPackages: CatalogHostingPackage[] = [
   {
     name: "STARTER CLOUD",
     slug: "starter-cloud",
-    shortDescription: "Host up to 10 websites",
+    shortDescription: "Host up to 10 websites · ~25,000 visits monthly · 30 GB SSD storage",
     description: "Premium hosting crafted for performance and reliability — perfect for personal sites and small projects.",
     storageGB: 30,
     bandwidthGB: null, // unlimited
@@ -133,7 +133,7 @@ export const hostingPackages: CatalogHostingPackage[] = [
   {
     name: "BUSINESS",
     slug: "business-plan",
-    shortDescription: "30 websites",
+    shortDescription: "30 websites · ~50,000 visits monthly · 50 GB SSD storage",
     description: "Our most popular plan — more resources for businesses that need room to grow.",
     storageGB: 50,
     bandwidthGB: null, // unlimited
@@ -170,7 +170,7 @@ export const hostingPackages: CatalogHostingPackage[] = [
   {
     name: "ECONOMIC",
     slug: "economic-plan",
-    shortDescription: "50 websites",
+    shortDescription: "50 websites · ~100,000 visits monthly · 100 GB SSD storage",
     description: "Maximum resources for high-traffic websites and demanding applications.",
     storageGB: 100,
     bandwidthGB: null, // unlimited
@@ -207,23 +207,28 @@ export const hostingPackages: CatalogHostingPackage[] = [
 ];
 
 // ── Email packages (TZS; monthly = annual ÷ 12) ─────────────────────
+// Feature bullets match the /business-email plan cards.
+const EMAIL_PLAN_FEATURES = [
+  "Email @yourdomain.com",
+  "Webmail Access Anywhere",
+  "Works with Outlook & Gmail Apps",
+  "Mobile Sync (IMAP/SMTP)",
+  "Spam & Virus Protection",
+  "Secure SSL/TLS Connections",
+  "Aliases & Forwarders",
+  "24/7 Support",
+];
+
 export const emailPackages: CatalogEmailPackage[] = [
   {
     name: "STARTER EMAILS",
     slug: "starter-emails",
-    shortDescription: "10 Business Emails, 20 GB NVMe storage",
+    shortDescription: "10 Business Emails · 20 GB NVMe storage · Free Domain · Free pre-built templates · Free Outlook Configuration",
     maxMailboxes: 10,
     mailboxQuotaGB: 20,
     hasWebmail: true, hasImap: true, hasSmtp: true,
     spamProtection: true,
-    features: [
-      "10 Business Emails",
-      "20 GB NVMe storage",
-      "Free Domain",
-      "Free pre-built templates",
-      "Free Outlook Configuration",
-      "Unlimited free SSL",
-    ],
+    features: [...EMAIL_PLAN_FEATURES],
     isFeatured: false,
     sortOrder: 1,
     pricing: [
@@ -234,19 +239,12 @@ export const emailPackages: CatalogEmailPackage[] = [
   {
     name: "BUSINESS EMAIL",
     slug: "business-email-plan",
-    shortDescription: "20 Business Emails, 20GB NVMe storage",
+    shortDescription: "20 Business Emails · 20GB NVMe storage · Free Domain · Free pre-built templates · Free Outlook Configuration",
     maxMailboxes: 20,
     mailboxQuotaGB: 20,
     hasWebmail: true, hasImap: true, hasSmtp: true,
     spamProtection: true,
-    features: [
-      "20 Business Emails",
-      "20GB NVMe storage",
-      "Free Domain",
-      "Free pre-built templates",
-      "Free Outlook Configuration",
-      "Unlimited free SSL",
-    ],
+    features: [...EMAIL_PLAN_FEATURES],
     isFeatured: true,
     sortOrder: 2,
     pricing: [
@@ -257,23 +255,12 @@ export const emailPackages: CatalogEmailPackage[] = [
   {
     name: "BUSINESS EMAIL PRO",
     slug: "business-email-pro",
-    shortDescription: "Custom Email Address (e.g., you@yourdomain.com)",
+    shortDescription: "Custom Email Address (e.g., you@yourdomain.com) · Free Domain · 30 GB SSD Storage",
     maxMailboxes: 50,
     mailboxQuotaGB: 30,
     hasWebmail: true, hasImap: true, hasSmtp: true,
     spamProtection: true,
-    features: [
-      "Custom Email Address (e.g., you@yourdomain.com)",
-      "Free Domain",
-      "30 GB SSD Storage – lightning-fast & secure",
-      "Webmail & Mobile Access – stay connected anywhere",
-      "IMAP/SMTP Support – compatible with Outlook, Gmail App, Apple Mail, etc.",
-      "Spam & Virus Protection – clean inbox, always",
-      "99.9% Uptime Guarantee",
-      "TLS Encryption – secure email transmission",
-      "Auto-Responder & Forwarding Tools",
-      "Priority Support",
-    ],
+    features: [...EMAIL_PLAN_FEATURES],
     isFeatured: false,
     sortOrder: 3,
     pricing: [

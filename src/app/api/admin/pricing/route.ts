@@ -32,6 +32,7 @@ const schema = z.object({
       maxEmailAccounts: intOrNull,
       maxDatabases: intOrNull,
       maxSubdomains: intOrNull,
+      features: z.array(z.string().max(300)).max(50),
       isFeatured: z.boolean(),
       isActive: z.boolean(),
     })
@@ -43,6 +44,7 @@ const schema = z.object({
       shortDescription: z.string().max(500).nullable(),
       maxMailboxes: z.number().int().min(0).max(1_000_000),
       mailboxQuotaGB: z.number().int().min(0).max(1_000_000),
+      features: z.array(z.string().max(300)).max(50),
       isFeatured: z.boolean(),
       isActive: z.boolean(),
     })
@@ -97,6 +99,7 @@ export async function POST(request: Request) {
           maxEmailAccounts: p.maxEmailAccounts,
           maxDatabases: p.maxDatabases,
           maxSubdomains: p.maxSubdomains,
+          features: JSON.stringify(p.features),
           isFeatured: p.isFeatured,
           isActive: p.isActive,
         },
@@ -110,6 +113,7 @@ export async function POST(request: Request) {
           shortDescription: p.shortDescription,
           maxMailboxes: p.maxMailboxes,
           mailboxQuotaGB: p.mailboxQuotaGB,
+          features: JSON.stringify(p.features),
           isFeatured: p.isFeatured,
           isActive: p.isActive,
         },

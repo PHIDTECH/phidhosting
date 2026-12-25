@@ -38,6 +38,7 @@ type HostingPkg = {
   maxEmailAccounts: number | null;
   maxDatabases: number | null;
   maxSubdomains: number | null;
+  features: string[];
   isFeatured: boolean;
   isActive: boolean;
   prices: PriceRow[];
@@ -50,6 +51,7 @@ type EmailPkg = {
   shortDescription: string | null;
   maxMailboxes: number;
   mailboxQuotaGB: number;
+  features: string[];
   isFeatured: boolean;
   isActive: boolean;
   prices: PriceRow[];
@@ -163,6 +165,25 @@ function TextInput({
   );
 }
 
+function FeaturesEditor({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  return (
+    <textarea
+      value={value.join("\n")}
+      onChange={(e) => onChange(e.target.value.split("\n"))}
+      onBlur={(e) => onChange(e.target.value.split("\n").map((s) => s.trim()).filter(Boolean))}
+      rows={Math.min(Math.max(value.length, 4), 16)}
+      className="w-full rounded-md border border-gray-300 px-2 py-1.5 font-mono text-xs leading-relaxed focus:border-brand-500 focus:outline-none"
+      placeholder="One feature per line — shown as bullet points on the site"
+    />
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
@@ -241,6 +262,7 @@ export function PricingClient({
             maxEmailAccounts: p.maxEmailAccounts,
             maxDatabases: p.maxDatabases,
             maxSubdomains: p.maxSubdomains,
+            features: p.features,
             isFeatured: p.isFeatured,
             isActive: p.isActive,
           })),
@@ -250,6 +272,7 @@ export function PricingClient({
             shortDescription: p.shortDescription,
             maxMailboxes: p.maxMailboxes,
             mailboxQuotaGB: p.mailboxQuotaGB,
+            features: p.features,
             isFeatured: p.isFeatured,
             isActive: p.isActive,
           })),
@@ -460,6 +483,14 @@ export function PricingClient({
                   Active
                 </label>
               </div>
+              <div className="mb-3">
+                <Field label="Feature bullets (one per line)">
+                  <FeaturesEditor
+                    value={p.features}
+                    onChange={(v) => setHostingPkg(p.id, { features: v })}
+                  />
+                </Field>
+              </div>
               <PriceTable prices={p.prices} onChange={setHostingPrice} />
             </div>
           ))}
@@ -521,6 +552,14 @@ export function PricingClient({
                   />
                   Active
                 </label>
+              </div>
+              <div className="mb-3">
+                <Field label="Feature bullets (one per line)">
+                  <FeaturesEditor
+                    value={p.features}
+                    onChange={(v) => setEmailPkg(p.id, { features: v })}
+                  />
+                </Field>
               </div>
               <PriceTable prices={p.prices} onChange={setEmailPrice} />
             </div>

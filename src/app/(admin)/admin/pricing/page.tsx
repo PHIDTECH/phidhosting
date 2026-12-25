@@ -8,6 +8,16 @@ export const metadata: Metadata = { title: "Pricing" };
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "ADMIN", "FINANCE"];
 
+function parseFeatures(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((f) => typeof f === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function PricingPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
@@ -50,6 +60,7 @@ export default async function PricingPage() {
         maxEmailAccounts: p.maxEmailAccounts,
         maxDatabases: p.maxDatabases,
         maxSubdomains: p.maxSubdomains,
+        features: parseFeatures(p.features),
         isFeatured: p.isFeatured,
         isActive: p.isActive,
         prices: p.pricing.map((pr) => ({
@@ -68,6 +79,7 @@ export default async function PricingPage() {
         shortDescription: p.shortDescription,
         maxMailboxes: p.maxMailboxes,
         mailboxQuotaGB: p.mailboxQuotaGB,
+        features: parseFeatures(p.features),
         isFeatured: p.isFeatured,
         isActive: p.isActive,
         prices: p.pricing.map((pr) => ({
