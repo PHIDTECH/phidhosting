@@ -61,7 +61,8 @@ async function main() {
   for (const ext of extensions) {
     await prisma.domainExtension.upsert({
       where: { tld: ext.tld },
-      update: ext,
+      // Never overwrite — prices are managed via Admin → Pricing
+      update: {},
       create: { ...ext, isActive: true, currency: "USD" },
     });
   }
@@ -169,7 +170,8 @@ async function main() {
     for (const price of pricing) {
       await prisma.hostingPackagePrice.upsert({
         where: { packageId_billingPeriod: { packageId: created.id, billingPeriod: price.billingPeriod } },
-        update: { price: price.price },
+        // Never overwrite — prices are managed via Admin → Pricing
+        update: {},
         create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, currency: "USD", isActive: true },
       });
     }
@@ -232,7 +234,8 @@ async function main() {
     for (const price of pricing) {
       await prisma.emailPackagePrice.upsert({
         where: { packageId_billingPeriod: { packageId: created.id, billingPeriod: price.billingPeriod } },
-        update: { price: price.price },
+        // Never overwrite — prices are managed via Admin → Pricing
+        update: {},
         create: { packageId: created.id, billingPeriod: price.billingPeriod, price: price.price, currency: "USD", isActive: true },
       });
     }

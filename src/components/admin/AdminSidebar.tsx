@@ -5,7 +5,7 @@ import { useState } from "react";
 import {
   LayoutDashboard, Users, Globe, Server, Mail, FileText,
   CreditCard, Ticket, Cpu, Database, Shield, ClipboardList,
-  Settings, ChevronLeft, ChevronRight, Activity, Building2, MessageSquare,
+  Settings, ChevronLeft, ChevronRight, Activity, Building2, MessageSquare, Tag,
 } from "lucide-react";
 
 type NavItem = {
@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   { label: "Web Hosting", href: "/admin/hosting", icon: Server },
   { label: "Email Hosting", href: "/admin/email", icon: Mail },
   { label: "Finance", href: "/admin/finance", icon: CreditCard, roles: ["ADMIN", "SUPER_ADMIN", "FINANCE"] },
+  { label: "Pricing", href: "/admin/pricing", icon: Tag, roles: ["ADMIN", "SUPER_ADMIN", "FINANCE"] },
   { label: "Support", href: "/admin/support", icon: Ticket },
   { label: "Messages", href: "/admin/messages", icon: MessageSquare, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Provisioning", href: "/admin/provisioning", icon: Activity },
