@@ -86,12 +86,18 @@ function makeTimestamp(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
 }
 
+/** Resolve "billing.firstname" style dotted paths against the request body. */
+function resolveField(body: Record<string, unknown>, path: string): unknown {
+  return path.split(".").reduce<unknown>((acc, key) => {
+    if (acc !== null && typeof acc === "object") return (acc as Record<string, unknown>)[key];
+    return undefined;
+  }, body);
+}
+
 function buildSigningString(timestamp: string, fields: string[], body: Record<string, unknown>): string {
   const parts = [`timestamp=${timestamp}`];
   for (const f of fields) {
-    // nested fields like "billing.firstname" are passed flat-encoded in Signed-Fields
-    // actual nested objects go in the body — only top-level keys are signed
-    const val = body[f];
+    const val = resolveField(body, f);
     if (val !== undefined) parts.push(`${f}=${val}`);
   }
   return parts.join("&");
@@ -167,7 +173,8 @@ export async function createSelcomOrder(
   const [firstName, ...rest] = params.buyerName.trim().split(/\s+/);
   const lastName = rest.join(" ") || firstName;
 
-  // Build the flat body Selcom expects
+  // Build the request body. Per official docs, billing is a NESTED object;
+  // redirect_url / cancel_url / webhook are base64-encoded.
   const body: Record<string, unknown> = {
     vendor: config.vendorId,
     order_id: params.merchantTransactionId,
@@ -176,6 +183,7 @@ export async function createSelcomOrder(
     buyer_phone: phone,
     amount: Math.round(params.amount),
     currency: params.currency,
+    payment_methods: "ALL",          // cards + mobile wallets + QR
     redirect_url: Buffer.from(params.redirectUrl).toString("base64"),
     cancel_url: Buffer.from(params.cancelUrl).toString("base64"),
     webhook: Buffer.from(params.webhookUrl).toString("base64"),
@@ -188,23 +196,38 @@ export async function createSelcomOrder(
     expiry: 60,
   };
 
-  // Billing object — required for card payments
+  // Billing object — nested; REQUIRED for card payments (create-order)
   const b = params.billing;
   if (b) {
-    body["billing.firstname"] = b.firstName;
-    body["billing.lastname"]  = b.lastName;
-    body["billing.address_1"] = b.address1;
-    body["billing.city"]      = b.city;
-    body["billing.state_or_region"] = b.region;
-    body["billing.postcode_or_pobox"] = b.postcode;
-    body["billing.country"]   = b.country;
-    body["billing.phone"]     = normalisePhone(b.phone);
+    body.billing = {
+      firstname: b.firstName,
+      lastname: b.lastName,
+      address_1: b.address1,
+      address_2: "",
+      city: b.city,
+      state_or_region: b.region,
+      postcode_or_pobox: b.postcode,
+      country: b.country,
+      phone: normalisePhone(b.phone),
+    };
   }
 
+  // Signed-Fields must list EVERY field we send. Nested billing fields use
+  // dotted leaf names (billing.firstname, ...) exactly as the docs example.
   const signedFields = [
     "vendor", "order_id", "buyer_email", "buyer_name", "buyer_phone",
-    "amount", "currency", "no_of_items",
+    "amount", "currency", "payment_methods",
+    "redirect_url", "cancel_url", "webhook",
+    "buyer_remarks", "merchant_remarks", "no_of_items",
+    "header_colour", "link_colour", "button_colour", "expiry",
   ];
+  if (b) {
+    signedFields.push(
+      "billing.firstname", "billing.lastname", "billing.address_1",
+      "billing.address_2", "billing.city", "billing.state_or_region",
+      "billing.postcode_or_pobox", "billing.country", "billing.phone",
+    );
+  }
 
   try {
     const headers = makeHeaders(config, signedFields, body);

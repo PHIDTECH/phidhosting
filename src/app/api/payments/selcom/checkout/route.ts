@@ -110,8 +110,9 @@ export async function POST(req: NextRequest) {
     let submitCurrency: "TZS" | "USD";
 
     if (isInternational) {
-      // Convert TZS → USD, round up to nearest cent
-      submitAmount = Math.ceil((remaining / cfg.usdTzsRate) * 100) / 100;
+      // Selcom requires whole units — round UP to whole dollars so the
+      // customer is never undercharged (they can then be refunded/adjusted).
+      submitAmount = Math.ceil(remaining / cfg.usdTzsRate);
       submitCurrency = "USD";
     } else {
       submitAmount = Math.round(remaining);
