@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Globe, Mail, Phone, MapPin, Twitter, Facebook, Linkedin } from "lucide-react";
+import { BrandLogo } from "@/components/layout/BrandLogo";
 
 const footerLinks = {
   services: {
@@ -72,17 +73,7 @@ export function Footer({ logoUrl }: { logoUrl?: string | null }) {
           {/* Brand */}
           <div className="lg:col-span-2">
             <Link href="/" className="flex items-center gap-2 font-heading font-bold text-xl text-white mb-4">
-              {logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logoUrl} alt="PHIDHOSTING" className="h-9 w-auto object-contain" />
-              ) : (
-                <>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
-                    <span className="text-white text-xs font-bold">PH</span>
-                  </div>
-                  PHIDHOSTING
-                </>
-              )}
+              <BrandLogo initialUrl={logoUrl} />
             </Link>
             <p className="text-sm text-slate-400 leading-relaxed mb-6">
               Professional domains, web hosting and business email for Tanzania and beyond. 
