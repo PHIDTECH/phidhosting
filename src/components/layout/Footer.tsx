@@ -45,7 +45,7 @@ const footerLinks = {
 
 const tlds = [".com", ".net", ".org", ".co.tz", ".or.tz", ".ac.tz", ".biz", ".info"];
 
-export function Footer() {
+export function Footer({ logoUrl }: { logoUrl?: string | null }) {
   return (
     <footer className="bg-navy-950 text-slate-300">
       {/* TLD banner */}
@@ -72,10 +72,17 @@ export function Footer() {
           {/* Brand */}
           <div className="lg:col-span-2">
             <Link href="/" className="flex items-center gap-2 font-heading font-bold text-xl text-white mb-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
-                <span className="text-white text-xs font-bold">PH</span>
-              </div>
-              PHIDHOSTING
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoUrl} alt="PHIDHOSTING" className="h-9 w-auto object-contain" />
+              ) : (
+                <>
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
+                    <span className="text-white text-xs font-bold">PH</span>
+                  </div>
+                  PHIDHOSTING
+                </>
+              )}
             </Link>
             <p className="text-sm text-slate-400 leading-relaxed mb-6">
               Professional domains, web hosting and business email for Tanzania and beyond. 

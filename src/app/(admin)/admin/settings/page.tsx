@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Metadata } from "next";
 import { SettingsForm } from "./SettingsForm";
 import { ProfileCard } from "./ProfileCard";
+import { BrandingCard } from "./BrandingCard";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -25,7 +26,22 @@ export default async function AdminSettingsPage() {
       where: { id: session.user.id },
       select: { name: true, email: true },
     }),
+    // Ensure the branding row exists so the settings save endpoint can update it
+    prisma.systemSetting.upsert({
+      where: { key: "site.logo" },
+      update: {},
+      create: {
+        key: "site.logo",
+        value: "",
+        group: "branding",
+        isPublic: true,
+        label: "Site Logo",
+        description: "Displayed in the site header and footer",
+      },
+    }),
   ]);
+
+  const logoUrl = settings.find((s) => s.key === "site.logo")?.value ?? "";
 
   const groups = Array.from(new Set(settings.map(s => s.group)));
 
@@ -39,6 +55,8 @@ export default async function AdminSettingsPage() {
       </div>
 
       <ProfileCard initialName={me?.name ?? ""} initialEmail={me?.email ?? session.user.email ?? ""} />
+
+      <BrandingCard initialLogo={logoUrl} />
 
       {settings.length === 0 ? (
         <Card>

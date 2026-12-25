@@ -36,7 +36,7 @@ const navigation = [
   { label: "Support", href: "/support" },
 ];
 
-export function Navbar() {
+export function Navbar({ logoUrl }: { logoUrl?: string | null }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const pathname = usePathname();
@@ -47,10 +47,17 @@ export function Navbar() {
         <div className="flex h-16 items-center justify-between">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 font-heading font-bold text-xl text-navy-900">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
-              <span className="text-white text-xs font-bold">PH</span>
-            </div>
-            PHIDHOSTING
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt="PHIDHOSTING" className="h-9 w-auto object-contain" />
+            ) : (
+              <>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
+                  <span className="text-white text-xs font-bold">PH</span>
+                </div>
+                PHIDHOSTING
+              </>
+            )}
           </Link>
 
           {/* Desktop nav */}
