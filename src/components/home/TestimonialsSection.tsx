@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Globe, Server, Mail, Shield } from "lucide-react";
 
 const stats = [
-  { icon: Globe, value: "100+", label: "Domains registered", sub: ".co.tz, .com, .net and more" },
-  { icon: Server, value: "50+", label: "Websites hosted", sub: "Businesses running on our servers" },
-  { icon: Mail, value: "200+", label: "Email accounts", sub: "Professional business mailboxes" },
-  { icon: Shield, value: "99.9%", label: "Uptime delivered", sub: "Measured across all services" },
+  { icon: Globe, value: "27+", label: "Domain extensions", sub: ".co.tz, .com, .net, .africa and more" },
+  { icon: Server, value: "NVMe", label: "SSD infrastructure", sub: "Fast storage on every hosting plan" },
+  { icon: Mail, value: "24/7", label: "Ticket support", sub: "Technical help whenever you need it" },
+  { icon: Shield, value: "99.9%", label: "Uptime commitment", sub: "Across our hosting platform" },
 ];
 
 export function TestimonialsSection() {

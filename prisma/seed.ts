@@ -1,8 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { domainExtensions, hostingPackages, emailPackages } from "./catalog";
+import { REFUND_POLICY_HTML } from "./refund-policy";
 
 const prisma = new PrismaClient();
+
 
 async function main() {
   console.log("Seeding PHIDHOSTING database...");
@@ -102,7 +104,7 @@ async function main() {
     // General
     { key: "company.name", value: "PHIDHOSTING", group: "general", isPublic: true, label: "Company Name", description: "Displayed in emails and invoices" },
     { key: "company.email", value: "info@phidhosting.com", group: "general", isPublic: true, label: "Company Email" },
-    { key: "company.phone", value: "+255 XXX XXX XXX", group: "general", isPublic: true, label: "Company Phone" },
+    { key: "company.phone", value: "+255 744 741 874", group: "general", isPublic: true, label: "Company Phone" },
     { key: "company.address", value: "Dar es Salaam, Tanzania", group: "general", isPublic: true, label: "Company Address" },
     // Billing
     { key: "currency.default", value: "TZS", group: "billing", isPublic: true, label: "Default Currency", description: "ISO 4217 code — TZS for Tanzania Shillings" },
@@ -142,7 +144,7 @@ async function main() {
     { slug: "privacy", title: "Privacy Policy", content: "<p>Privacy Policy — draft content. Please review before publishing.</p>", status: "DRAFT" },
     { slug: "acceptable-use", title: "Acceptable Use Policy", content: "<p>Acceptable Use Policy — draft content. Please review before publishing.</p>", status: "DRAFT" },
     { slug: "domain-policy", title: "Domain Registration Policy", content: "<p>Domain Registration Policy — draft content. Please review before publishing.</p>", status: "DRAFT" },
-    { slug: "refund-policy", title: "Refund Policy", content: "<p>Refund Policy — draft content. Please review before publishing.</p>", status: "DRAFT" },
+    { slug: "refund-policy", title: "Refund & Cancellation Policy", content: REFUND_POLICY_HTML, status: "PUBLISHED" },
   ];
 
   for (const page of pages) {

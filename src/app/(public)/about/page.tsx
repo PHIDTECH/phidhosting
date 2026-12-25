@@ -10,17 +10,17 @@ export const metadata: Metadata = {
 };
 
 const values = [
-  { icon: Shield, title: "Reliability First", desc: "99.9% uptime SLA backed by redundant infrastructure and 24/7 monitoring." },
+  { icon: Shield, title: "Reliability First", desc: "99.9% uptime commitment backed by redundant infrastructure and 24/7 monitoring." },
   { icon: Zap, title: "Built for Speed", desc: "NVMe SSD storage and optimised servers ensure your website loads fast." },
   { icon: Headphones, title: "Local Support", desc: "Our support team is based in Tanzania and understands your needs." },
   { icon: Globe, title: "Locally Focused", desc: "Specialised in Tanzanian domains (.co.tz, .or.tz) and local compliance." },
 ];
 
 const stats = [
-  { value: "99.9%", label: "Uptime Guarantee" },
-  { value: "24/7", label: "Expert Support" },
-  { value: "< 2hrs", label: "Avg. Response Time" },
-  { value: "TZ", label: "Local Domain Registrar" },
+  { value: "99.9%", label: "Uptime Commitment" },
+  { value: "24/7", label: "Ticket Support" },
+  { value: "TZ", label: "Domain Registration Services" },
+  { value: "TZS", label: "Local Pricing" },
 ];
 
 export default function AboutPage() {
@@ -116,7 +116,7 @@ export default function AboutPage() {
       <section className="section-sm bg-brand-600 text-white">
         <div className="container text-center">
           <h2 className="font-heading text-2xl font-bold text-white mb-3">
-            Ready to join thousands of Tanzanian businesses online?
+            Ready to get your Tanzanian business online?
           </h2>
           <p className="text-brand-200 mb-8">Start with a free account today.</p>
           <div className="flex flex-wrap justify-center gap-4">

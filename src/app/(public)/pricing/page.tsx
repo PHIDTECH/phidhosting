@@ -235,8 +235,8 @@ export default async function PricingPage() {
                 a: "We accept major credit/debit cards and mobile money payments (M-Pesa, Airtel Money). More gateways coming soon.",
               },
               {
-                q: "Is there a free trial?",
-                a: "We don't offer a free trial, but all hosting plans come with a 30-day money-back guarantee if you're not satisfied.",
+                q: "Can I get a refund if I cancel?",
+                a: "You can cancel any service at any time from your dashboard. Domain registrations and renewals are non-refundable; hosting and email refunds are reviewed case-by-case per our Refund & Cancellation Policy.",
               },
               {
                 q: "Do I need a domain to get hosting or email?",

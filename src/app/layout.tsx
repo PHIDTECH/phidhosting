@@ -29,12 +29,13 @@ export async function generateMetadata(): Promise<Metadata> {
     authors: [{ name: "PHIDHOSTING" }],
     creator: "PHIDHOSTING",
     publisher: "PHIDHOSTING",
-    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://www.phidhosting.com"),
+    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://phidhosting.com"),
+    alternates: { canonical: "/" },
     icons: logoUrl ? { icon: logoUrl } : undefined,
     openGraph: {
       type: "website",
       locale: "en_US",
-      url: "https://www.phidhosting.com",
+      url: process.env.NEXT_PUBLIC_APP_URL || "https://phidhosting.com",
       siteName: "PHIDHOSTING",
       title: "PHIDHOSTING — Domains, Web Hosting & Business Email",
       description:

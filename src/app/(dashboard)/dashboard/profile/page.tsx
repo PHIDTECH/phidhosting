@@ -89,7 +89,7 @@ export default function ProfilePage() {
           )}
           <form onSubmit={saveProfile} className="space-y-4">
             <Input label="Full name" value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} required />
-            <Input label="Phone number" type="tel" placeholder="+255 XXX XXX XXX" value={profile.phone} onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))} />
+            <Input label="Phone number" type="tel" placeholder="+255 7XX XXX XXX" value={profile.phone} onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))} />
             <Input label="Company name (optional)" value={profile.companyName} onChange={(e) => setProfile((p) => ({ ...p, companyName: e.target.value }))} />
             <div className="grid grid-cols-2 gap-4">
               <Input label="City" value={profile.city} onChange={(e) => setProfile((p) => ({ ...p, city: e.target.value }))} />

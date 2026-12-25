@@ -4,6 +4,8 @@ import { sanitizePageHtml } from "@/lib/sanitize";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+
 const LEGAL_SLUGS = ["terms", "privacy", "acceptable-use", "domain-policy", "refund-policy"];
 
 export async function generateMetadata({

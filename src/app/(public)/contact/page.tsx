@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 
 const contactInfo = [
   { icon: Mail, label: "Email", value: "support@phidhosting.com", href: "mailto:support@phidhosting.com" },
-  { icon: Phone, label: "Phone / WhatsApp", value: "+255 XXX XXX XXX", href: "tel:+255000000000" },
+  { icon: Phone, label: "Phone / WhatsApp", value: "+255 744 741 874", href: "tel:+255744741874" },
   { icon: MapPin, label: "Location", value: "Dar es Salaam, Tanzania", href: null },
   { icon: Clock, label: "Business Hours", value: "Mon–Fri, 8am–6pm EAT", href: null },
 ];
@@ -22,8 +22,21 @@ export default function ContactPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setSent(true);
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Message could not be sent. Please try again.");
+      } else {
+        setSent(true);
+      }
+    } catch {
+      setError("Network error — please try again or reach us on WhatsApp +255 744 741 874.");
+    }
     setLoading(false);
   };
 

@@ -40,7 +40,7 @@ export function HostingPackages() {
             Fast, Reliable Web Hosting Plans
           </h2>
           <p className="text-lg text-slate-500 max-w-2xl mx-auto mb-8">
-            All plans include free SSL, cPanel access and 99.9% uptime guarantee.
+            All plans include free SSL, cPanel access and 99.9% uptime commitment.
           </p>
           <div className="inline-flex items-center rounded-xl bg-white border border-slate-200 p-1 shadow-sm">
             {(["MONTHLY", "ANNUALLY"] as const).map((p) => (

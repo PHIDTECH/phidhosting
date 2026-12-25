@@ -7,8 +7,8 @@ import { useRouter } from "next/navigation";
 const popularTlds = [".com", ".co.tz", ".net", ".org", ".biz", ".or.tz"];
 
 const trustStats = [
-  { value: "99.9%", label: "Uptime guarantee" },
-  { value: "24/7", label: "Expert support" },
+  { value: "99.9%", label: "Uptime commitment" },
+  { value: "24/7", label: "Ticket support" },
   { value: "Free SSL", label: "On every plan" },
   { value: "Local", label: "Tanzania-based" },
 ];

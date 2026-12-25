@@ -16,7 +16,7 @@ const channels = [
   {
     icon: MessageCircle,
     title: "Support Ticket",
-    desc: "Open a ticket in your dashboard and our team will respond within 2 hours.",
+    desc: "Open a ticket in your dashboard anytime — 24/7. Our team responds the same day for most issues.",
     action: "Open a Ticket",
     href: "/dashboard/support/new",
     color: "bg-brand-50 text-brand-600",
@@ -34,9 +34,9 @@ const channels = [
   {
     icon: Phone,
     title: "Phone & WhatsApp",
-    desc: "Call or WhatsApp us during business hours (Mon–Fri 8am–6pm EAT).",
-    action: "Call Now",
-    href: "tel:+255000000000",
+    desc: "Call or WhatsApp +255 744 741 874 during business hours (Mon–Fri 8am–6pm EAT).",
+    action: "Call or WhatsApp",
+    href: "https://wa.me/255744741874",
     color: "bg-purple-50 text-purple-600",
     badge: null,
   },
@@ -77,7 +77,7 @@ export default function SupportPage() {
         <div className="container text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/10 px-4 py-1.5 text-sm text-brand-300 mb-6">
             <Clock className="h-4 w-4" />
-            Average response time: under 2 hours
+            24/7 Technical Ticket Support
           </div>
           <h1 className="font-heading text-4xl sm:text-5xl font-bold text-white mb-4">
             How Can We Help?
@@ -116,6 +116,44 @@ export default function SupportPage() {
         </div>
       </section>
 
+      {/* Support availability */}
+      <section className="section-sm bg-slate-50 border-y border-slate-100">
+        <div className="container max-w-4xl">
+          <h2 className="font-heading text-2xl font-bold text-slate-900 text-center mb-3">
+            24/7 Technical Support
+          </h2>
+          <p className="text-center text-sm text-slate-500 max-w-2xl mx-auto mb-8">
+            PHIDHOSTING inatoa msaada wa kiufundi saa 24 kwa siku, siku 7 kwa wiki
+            kupitia mfumo wa support tickets.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            {[
+              {
+                label: "Support Tickets",
+                value: "24/7",
+                sub: "Submit anytime from your dashboard — technical issues are handled around the clock.",
+              },
+              {
+                label: "Phone & WhatsApp",
+                value: "Mon–Fri, 8am–6pm EAT",
+                sub: "Call or message +255 744 741 874 during office hours.",
+              },
+              {
+                label: "Email Enquiries",
+                value: "Within 24 hrs",
+                sub: "support@phidhosting.com — we reply within one business day.",
+              },
+            ].map((item) => (
+              <div key={item.label} className="card p-5">
+                <p className="text-lg font-bold text-brand-700 mb-1">{item.value}</p>
+                <p className="text-sm font-semibold text-slate-900">{item.label}</p>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{item.sub}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* SLA / promises */}
       <section className="section-sm bg-slate-50">
         <div className="container max-w-4xl">
@@ -124,9 +162,9 @@ export default function SupportPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             {[
-              { label: "First Response", value: "Under 2 hours", sub: "During business hours" },
-              { label: "Resolution Target", value: "Same day", sub: "For most issues" },
-              { label: "Uptime SLA", value: "99.9%", sub: "Guaranteed uptime" },
+              { label: "Ticket Support", value: "24/7", sub: "Submit anytime, day or night" },
+              { label: "First Response", value: "Within 24 hrs", sub: "Most tickets answered same day" },
+              { label: "Uptime Commitment", value: "99.9%", sub: "Across our hosting platform" },
             ].map((item) => (
               <div key={item.label} className="card p-5 text-center">
                 <p className="text-2xl font-bold text-brand-700 mb-1">{item.value}</p>

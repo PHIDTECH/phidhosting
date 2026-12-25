@@ -5,23 +5,23 @@ import { Check, X } from "lucide-react";
 const features = [
   "Free SSL certificate on every plan",
   "SSD-powered servers for fast load times",
-  "99.9% uptime SLA with monitoring",
-  "24/7 expert support via tickets",
+  "99.9% uptime commitment with monitoring",
+  "24/7 technical support via tickets",
   "Free website migration assistance",
   "cPanel hosting control panel",
   "Professional business email hosting",
   "Local Tanzania-based operations",
-  "Automatic daily backups",
+  "Automatic weekly backups",
   "One-click WordPress installer",
 ];
 
 const comparison = [
-  { feature: "Free SSL", us: true, shared: false },
-  { feature: "24/7 Support", us: true, shared: false },
+  { feature: "Free SSL", us: true, shared: true },
+  { feature: "24/7 ticket support", us: true, shared: false },
   { feature: "cPanel included", us: true, shared: true },
   { feature: "Local billing (TZS)", us: true, shared: false },
-  { feature: "Free migration", us: true, shared: false },
-  { feature: "Daily backups", us: true, shared: false },
+  { feature: "Migration assistance", us: true, shared: false },
+  { feature: "Weekly backups", us: true, shared: false },
 ];
 
 export function WhyChooseUs() {

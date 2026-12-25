@@ -38,9 +38,9 @@ const whyUs = [
   { icon: Zap, title: "Lightning Fast SSD", desc: "NVMe SSD storage for blazing-fast load times." },
   { icon: Shield, title: "Free SSL Included", desc: "Every plan comes with a free Let's Encrypt SSL certificate." },
   { icon: HardDrive, title: "cPanel Access", desc: "Industry-standard control panel for easy management." },
-  { icon: Headphones, title: "24/7 Expert Support", desc: "Our team is always ready to help you succeed online." },
-  { icon: Globe, title: "99.9% Uptime SLA", desc: "We guarantee your site stays online with redundant infrastructure." },
-  { icon: Server, title: "Daily Backups", desc: "Business and Premium plans include automated daily backups." },
+  { icon: Headphones, title: "24/7 Ticket Support", desc: "Open a support ticket anytime — our team responds around the clock." },
+  { icon: Globe, title: "99.9% Uptime Commitment", desc: "Redundant infrastructure keeps your site online." },
+  { icon: Server, title: "Automatic Backups", desc: "Weekly backups included on every plan — restore from cPanel anytime." },
 ];
 
 export default function HostingPage() {
@@ -267,37 +267,38 @@ function HostingPageInner() {
                 <thead>
                   <tr>
                     <th className="w-1/3">Feature</th>
-                    <th className="text-center">Basic</th>
-                    <th className="text-center">Starter</th>
-                    <th className="text-center">Business</th>
-                    <th className="text-center">Premium</th>
+                    {packages.map((p) => (
+                      <th key={p.id} className="text-center">{p.name}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {[
-                    ["SSD Storage", "5 GB", "10 GB", "25 GB", "50 GB"],
-                    ["Websites", "1", "2", "5", "10"],
-                    ["Email Accounts", "5", "20", "Unlimited", "Unlimited"],
-                    ["Databases", "1", "5", "20", "Unlimited"],
-                    ["Subdomains", "5", "20", "100", "Unlimited"],
-                    ["Free SSL Certificate", "✓", "✓", "✓", "✓"],
-                    ["cPanel Access", "✓", "✓", "✓", "✓"],
-                    ["Daily Backups", "—", "—", "✓", "✓"],
-                    ["Priority Support", "—", "—", "—", "✓"],
-                  ].map(([feature, ...vals]) => (
+                  {([
+                    ["NVMe SSD Storage", (p: Package) => `${p.storageGB} GB`],
+                    ["Websites", (p: Package) => p.maxWebsites >= 999 ? "Unlimited" : String(p.maxWebsites)],
+                    ["Email Accounts", (p: Package) => p.maxEmailAccounts == null ? "—" : p.maxEmailAccounts >= 999 ? "Unlimited" : String(p.maxEmailAccounts)],
+                    ["Databases", (p: Package) => p.maxDatabases == null ? "—" : p.maxDatabases >= 999 ? "Unlimited" : String(p.maxDatabases)],
+                    ["Free SSL Certificate", (p: Package) => (p.sslIncluded ? "✓" : "—")],
+                    ["cPanel Access", () => "✓"],
+                    ["Automatic Backups", (p: Package) => (p.dailyBackups ? "Daily" : "Weekly")],
+                    ["24/7 Ticket Support", () => "✓"],
+                  ] as [string, (p: Package) => string][]).map(([feature, fn]) => (
                     <tr key={feature}>
                       <td className="font-medium text-slate-700">{feature}</td>
-                      {vals.map((v, i) => (
-                        <td key={i} className="text-center text-sm">
-                          {v === "✓" ? (
-                            <Check className="h-4 w-4 text-accent-500 mx-auto" />
-                          ) : v === "—" ? (
-                            <span className="text-slate-300">—</span>
-                          ) : (
-                            v
-                          )}
-                        </td>
-                      ))}
+                      {packages.map((p) => {
+                        const v = fn(p);
+                        return (
+                          <td key={p.id} className="text-center text-sm">
+                            {v === "✓" ? (
+                              <Check className="h-4 w-4 text-accent-500 mx-auto" />
+                            ) : v === "—" ? (
+                              <span className="text-slate-300">—</span>
+                            ) : (
+                              v
+                            )}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>
@@ -319,7 +320,7 @@ function HostingPageInner() {
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/register">
               <Button variant="secondary" size="lg" className="font-semibold">
-                Start Free Trial
+                Get Started
               </Button>
             </Link>
             <Link href="/email-hosting">
