@@ -55,6 +55,10 @@ function CheckoutInner() {
   const [loading, setLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [error, setError] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [couponApplied, setCouponApplied] = useState<{ code: string; name: string; discount: number } | null>(null);
+  const [couponMsg, setCouponMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
 
   // Auth gate — preserve this checkout URL through login
   useEffect(() => {
@@ -116,6 +120,8 @@ function CheckoutInner() {
   }, [type, domainInfos, pkg, period, domain]);
 
   const total = items.reduce((s, i) => s + i.price, 0);
+  const discount = couponApplied?.discount ?? 0;
+  const payable = Math.max(total - discount, 0);
   const currency = type === "domain"
     ? domainInfos[0]?.currency ?? "TZS"
     : pkg?.pricing.find((p) => p.billingPeriod === period)?.currency ?? "TZS";
@@ -123,6 +129,35 @@ function CheckoutInner() {
   const canSubmit =
     items.length > 0 && !loading &&
     (type === "domain" || domain.trim().length >= 4);
+
+  const applyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    setCouponLoading(true);
+    setCouponMsg(null);
+    try {
+      const res = await fetch("/api/coupons/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: couponInput.trim(),
+          subtotal: total,
+          itemTypes: type === "domain" ? ["DOMAIN"] : [type === "hosting" ? "HOSTING" : "EMAIL"],
+        }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        setCouponApplied({ code: data.coupon.code, name: data.coupon.name, discount: data.discount });
+        setCouponMsg({ text: `${data.coupon.name} applied — you save ${currency} ${data.discount.toLocaleString()}`, ok: true });
+      } else {
+        setCouponApplied(null);
+        setCouponMsg({ text: data.error || "Invalid coupon.", ok: false });
+      }
+    } catch {
+      setCouponMsg({ text: "Could not validate coupon. Try again.", ok: false });
+    } finally {
+      setCouponLoading(false);
+    }
+  };
 
   const handleOrder = async () => {
     setError("");
@@ -136,7 +171,7 @@ function CheckoutInner() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: orderItems }),
+        body: JSON.stringify({ items: orderItems, couponCode: couponApplied?.code }),
       });
       const order = await res.json();
       if (!res.ok) {
@@ -284,9 +319,49 @@ function CheckoutInner() {
                     </div>
                   ))}
                 </div>
+
+                {/* Coupon */}
+                <div className="mt-4 pt-4 border-t border-slate-200">
+                  <label className="block text-xs font-medium text-slate-500 mb-2">Promo code</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="e.g. KRISMASI20"
+                      className="input flex-1 uppercase"
+                      disabled={!!couponApplied}
+                    />
+                    {couponApplied ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => { setCouponApplied(null); setCouponInput(""); setCouponMsg(null); }}
+                      >
+                        Remove
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" onClick={applyCoupon} loading={couponLoading}>
+                        Apply
+                      </Button>
+                    )}
+                  </div>
+                  {couponMsg && (
+                    <p className={`text-xs mt-2 ${couponMsg.ok ? "text-green-600" : "text-red-600"}`}>
+                      {couponMsg.text}
+                    </p>
+                  )}
+                </div>
+
+                {discount > 0 && (
+                  <div className="flex justify-between pt-3 mt-1 border-t border-slate-200 text-sm">
+                    <span className="text-green-700 font-medium">Discount ({couponApplied?.code})</span>
+                    <span className="font-semibold text-green-700">− {currency} {discount.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between pt-3 mt-1 border-t border-slate-200">
                   <span className="font-semibold text-slate-900">Total</span>
-                  <span className="font-bold text-slate-900">{currency} {total.toFixed(2)}</span>
+                  <span className="font-bold text-slate-900">{currency} {payable.toFixed(2)}</span>
                 </div>
 
                 <Button onClick={handleOrder} loading={loading} className="w-full mt-5" size="lg">

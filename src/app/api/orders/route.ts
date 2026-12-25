@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
+import { validateCoupon } from "@/lib/coupons";
 
 const itemSchema = z.object({
   type: z.enum(["HOSTING", "EMAIL", "DOMAIN"]),
@@ -13,6 +14,7 @@ const itemSchema = z.object({
 
 const schema = z.object({
   items: z.array(itemSchema).min(1).max(20),
+  couponCode: z.string().min(2).max(50).optional(),
 });
 
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z]{2,})+$/;
@@ -25,7 +27,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 });
     }
 
-    const { items } = schema.parse(await req.json());
+    const { items, couponCode } = schema.parse(await req.json());
 
     interface Resolved {
       type: string;
@@ -124,6 +126,38 @@ export async function POST(req: NextRequest) {
     const currency = resolved[0]?.currency ?? "TZS";
     const suffix = Date.now().toString(36).toUpperCase();
 
+    // Coupon — validated server-side, never trust the client's amount
+    let discount = 0;
+    let couponId: string | null = null;
+    if (couponCode) {
+      const itemTypes = [...new Set(resolved.map((i) => i.type))];
+      const result = await validateCoupon(couponCode, subtotal, itemTypes);
+      if (!result.valid) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      discount = result.discount ?? 0;
+      const coupon = await prisma.coupon.findUnique({ where: { code: result.coupon!.code } });
+      couponId = coupon?.id ?? null;
+      if (coupon) {
+        await prisma.coupon.update({
+          where: { id: coupon.id },
+          data: { usedCount: { increment: 1 } },
+        });
+      }
+    }
+
+    // Spread the discount proportionally across items so item totals sum to the order total
+    let allocated = 0;
+    const discounted = resolved.map((i, idx) => {
+      const share =
+        idx === resolved.length - 1
+          ? discount - allocated // last item takes the rounding remainder
+          : Math.round(discount * (i.unitPrice / subtotal));
+      allocated += share;
+      return { ...i, discount: share, total: i.unitPrice - share };
+    });
+    const total = subtotal - discount;
+
     const order = await prisma.order.create({
       data: {
         orderNumber: `PHD-${suffix}`,
@@ -131,16 +165,20 @@ export async function POST(req: NextRequest) {
         status: "PENDING",
         currency,
         subtotal,
-        total: subtotal,
+        discount,
+        total,
+        couponCode: couponId ? couponCode!.trim().toUpperCase() : null,
+        couponId,
         items: {
-          create: resolved.map((i) => ({
+          create: discounted.map((i) => ({
             type: i.type,
             productName: i.productName,
             domain: i.domain,
             billingPeriod: i.billingPeriod,
             quantity: 1,
             unitPrice: i.unitPrice,
-            total: i.unitPrice,
+            discount: i.discount,
+            total: i.total,
             hostingPackageId: i.hostingPackageId,
             emailPackageId: i.emailPackageId,
             domainExtensionId: i.domainExtensionId,
@@ -153,14 +191,16 @@ export async function POST(req: NextRequest) {
             status: "UNPAID",
             currency,
             subtotal,
-            total: subtotal,
+            discount,
+            total,
             dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
             items: {
-              create: resolved.map((i) => ({
+              create: discounted.map((i) => ({
                 description: `${i.productName} — ${i.domain} (${i.billingPeriod.toLowerCase()})`,
                 quantity: 1,
                 unitPrice: i.unitPrice,
-                total: i.unitPrice,
+                discount: i.discount,
+                total: i.total,
               })),
             },
           },

@@ -156,6 +156,23 @@ async function main() {
   }
   console.log("✓ Content pages seeded");
 
+  // ── Christmas promo coupon ────────────────────────────────────
+  await prisma.coupon.upsert({
+    where: { code: "KRISMASI20" },
+    update: {},
+    create: {
+      code: "KRISMASI20",
+      name: "Christmas & New Year — 20% OFF",
+      type: "PERCENT",
+      value: 20,
+      validFrom: new Date("2026-12-24T00:00:00+03:00"),
+      validTo: new Date("2027-01-31T23:59:59+03:00"),
+      isActive: true,
+      applicableTo: null, // all services
+    },
+  });
+  console.log("✓ Christmas promo coupon seeded (KRISMASI20)");
+
   console.log("\n✅ Seed complete!");
   console.log("\nAdmin login:    admin@phidhosting.com / Admin@123!");
   console.log("Customer login: demo@example.com / Customer@123!");

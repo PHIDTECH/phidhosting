@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HeroSection } from "@/components/home/HeroSection";
+import { ChristmasPromo } from "@/components/home/ChristmasPromo";
 import { DomainExtensions } from "@/components/home/DomainExtensions";
 import { HostingPackages } from "@/components/home/HostingPackages";
 import { WhyChooseUs } from "@/components/home/WhyChooseUs";
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
+      <ChristmasPromo />
       <HeroSection />
       <DomainExtensions />
       <HostingPackages />
