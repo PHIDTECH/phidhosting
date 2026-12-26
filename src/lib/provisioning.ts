@@ -16,6 +16,9 @@ import {
   suspendWhmAccount,
   unsuspendWhmAccount,
   terminateWhmAccount,
+  changeWhmPackage,
+  selectProvisioningServer,
+  logWhmCall,
 } from "@/lib/whm";
 import {
   addMailcowDomain,
@@ -74,6 +77,8 @@ export async function provisionOrder(orderId: string) {
     let jobId: string | null = null;
 
     if (item.type === "HOSTING" && item.hostingPackageId && item.domain) {
+      // Resolve the best server for this package
+      const serverId = await selectProvisioningServer(item.hostingPackageId);
       const account = await prisma.hostingAccount.create({
         data: {
           userId: order.userId,
@@ -81,6 +86,7 @@ export async function provisionOrder(orderId: string) {
           domain: item.domain,
           status: "PROVISIONING",
           billingPeriod: item.billingPeriod ?? "ANNUALLY",
+          serverId: serverId ?? undefined,
         },
       });
       const job = await prisma.provisioningJob.create({
@@ -171,8 +177,17 @@ export async function processProvisioningJob(jobId: string) {
         const account = job.hostingAccount;
         if (!account) return fail("Hosting account record missing");
 
+        // Prevent duplicate provisioning — if username already set the account was provisioned
+        if (account.username && account.status === "ACTIVE") {
+          return done(`Already provisioned: ${account.username} for ${account.domain}`);
+        }
+
+        // Resolve serverId: prefer account.serverId, then fall back to package assignment
+        const serverId = account.serverId ?? await selectProvisioningServer(account.packageId);
+
         const username = generateUsername(account.domain);
         const password = generatePassword();
+        const start = Date.now();
         const result = await createWhmAccount({
           domain: account.domain,
           username,
@@ -181,7 +196,21 @@ export async function processProvisioningJob(jobId: string) {
           packageName: account.package.cPanelPackageName ?? undefined,
           quotaMB: account.package.storageGB * 1024,
           bandwidthMB: (account.package.bandwidthGB ?? 0) * 1024,
+          serverId: serverId ?? undefined,
         });
+
+        // Log the WHM call
+        if (serverId) {
+          await logWhmCall({
+            serverId,
+            operation: "createacct",
+            success: result.success,
+            durationMs: Date.now() - start,
+            error: result.error,
+            orderId: job.orderId ?? undefined,
+            userId: account.user.email,
+          });
+        }
 
         if (!result.success) return fail(result.error ?? "WHM createacct failed");
 
@@ -191,6 +220,7 @@ export async function processProvisioningJob(jobId: string) {
           data: {
             username,
             status: "ACTIVE",
+            serverId: serverId ?? undefined,
             startDate: now,
             expiryDate: addPeriod(now, account.billingPeriod),
             notes: result.sandbox
@@ -198,6 +228,35 @@ export async function processProvisioningJob(jobId: string) {
               : `Provisioned via WHM. Password set during creation.`,
           },
         });
+
+        // Create a Subscription record so renewal engine can track this
+        const existingSub = await prisma.subscription.findUnique({ where: { hostingAccountId: account.id } });
+        if (!existingSub) {
+          await prisma.subscription.create({
+            data: {
+              userId: account.userId,
+              type: "WEB_HOSTING",
+              status: "ACTIVE",
+              billingPeriod: account.billingPeriod,
+              startDate: now,
+              nextDueDate: addPeriod(now, account.billingPeriod),
+              autoRenew: true,
+              hostingAccountId: account.id,
+            },
+          });
+        }
+
+        // In-app notification for customer
+        await prisma.notification.create({
+          data: {
+            userId: account.userId,
+            type: "HOSTING",
+            title: "Hosting account activated",
+            message: `Your hosting for ${account.domain} is now live. ${result.sandbox ? "(Sandbox mode)" : "Log in to cPanel to get started."}`,
+            link: "/dashboard/hosting",
+          },
+        });
+
         return done(`WHM account ${username} created for ${account.domain}`, result);
       }
 
@@ -207,12 +266,29 @@ export async function processProvisioningJob(jobId: string) {
         const account = job.hostingAccount;
         if (!account?.username) return fail("Hosting account or username missing");
 
+        const serverId = account.serverId ?? undefined;
+        const payload = JSON.parse(job.payload ?? "{}") as { reason?: string };
+        const start = Date.now();
+
         const fn = job.type === "HOSTING_SUSPEND"
-          ? suspendWhmAccount
+          ? () => suspendWhmAccount(account.username!, payload.reason ?? "Account suspended by PHIDHOSTING", serverId)
           : job.type === "HOSTING_UNSUSPEND"
-            ? unsuspendWhmAccount
-            : terminateWhmAccount;
-        const result = await fn(account.username);
+            ? () => unsuspendWhmAccount(account.username!, serverId)
+            : () => terminateWhmAccount(account.username!, serverId);
+
+        const result = await fn();
+
+        if (serverId) {
+          await logWhmCall({
+            serverId,
+            operation: job.type === "HOSTING_SUSPEND" ? "suspendacct" : job.type === "HOSTING_UNSUSPEND" ? "unsuspendacct" : "removeacct",
+            success: result.success,
+            durationMs: Date.now() - start,
+            error: result.error,
+            userId: account.userId,
+          });
+        }
+
         if (!result.success) return fail(result.error ?? "WHM call failed");
 
         await prisma.hostingAccount.update({
@@ -220,10 +296,67 @@ export async function processProvisioningJob(jobId: string) {
           data: job.type === "HOSTING_TERMINATE"
             ? { status: "TERMINATED" }
             : job.type === "HOSTING_SUSPEND"
-              ? { status: "SUSPENDED", suspendedAt: new Date() }
-              : { status: "ACTIVE", suspendedAt: null },
+              ? { status: "SUSPENDED", suspendedAt: new Date(), suspendReason: payload.reason ?? null }
+              : { status: "ACTIVE", suspendedAt: null, suspendReason: null },
         });
+
+        // Notify customer
+        if (job.type === "HOSTING_SUSPEND") {
+          await prisma.notification.create({
+            data: {
+              userId: account.userId,
+              type: "WARNING",
+              title: `Hosting suspended: ${account.domain}`,
+              message: payload.reason ?? "Your hosting account has been suspended. Please settle any outstanding invoices.",
+              link: "/dashboard/invoices",
+            },
+          });
+        } else if (job.type === "HOSTING_UNSUSPEND") {
+          await prisma.notification.create({
+            data: {
+              userId: account.userId,
+              type: "HOSTING",
+              title: `Hosting reactivated: ${account.domain}`,
+              message: "Your hosting account has been reactivated. Your website is live again.",
+              link: "/dashboard/hosting",
+            },
+          });
+        }
+
         return done(`${job.type} completed for ${account.username}`, result);
+      }
+
+      case "HOSTING_CHANGE_PACKAGE": {
+        const account = job.hostingAccount;
+        if (!account?.username) return fail("Hosting account or username missing");
+        const payload = JSON.parse(job.payload ?? "{}") as { newPackageId?: string; whmPackageName?: string };
+        if (!payload.whmPackageName) return fail("No whmPackageName in payload");
+
+        const serverId = account.serverId ?? undefined;
+        const start = Date.now();
+        const result = await changeWhmPackage(account.username, payload.whmPackageName, serverId);
+
+        if (serverId) {
+          await logWhmCall({
+            serverId,
+            operation: "changepackage",
+            success: result.success,
+            durationMs: Date.now() - start,
+            error: result.error,
+            userId: account.userId,
+          });
+        }
+
+        if (!result.success) return fail(result.error ?? "WHM changepackage failed");
+
+        // Update the hosting account's package reference
+        if (payload.newPackageId) {
+          await prisma.hostingAccount.update({
+            where: { id: account.id },
+            data: { packageId: payload.newPackageId },
+          });
+        }
+        return done(`Package changed to ${payload.whmPackageName} for ${account.username}`, result);
       }
 
       case "EMAIL_CREATE": {
@@ -554,6 +687,58 @@ export async function renewService(opts: {
     },
   });
 
+  await processProvisioningJob(job.id);
+  return job.id;
+}
+
+/**
+ * Enqueue a HOSTING_SUSPEND job and run it immediately.
+ */
+export async function suspendHostingAccount(accountId: string, reason = "Expired — pending payment") {
+  const job = await prisma.provisioningJob.create({
+    data: {
+      type: "HOSTING_SUSPEND",
+      hostingAccountId: accountId,
+      payload: JSON.stringify({ reason }),
+    },
+  });
+  await processProvisioningJob(job.id);
+  return job.id;
+}
+
+/**
+ * Enqueue a HOSTING_UNSUSPEND job and run it immediately.
+ */
+export async function unsuspendHostingAccount(accountId: string) {
+  const job = await prisma.provisioningJob.create({
+    data: {
+      type: "HOSTING_UNSUSPEND",
+      hostingAccountId: accountId,
+      payload: JSON.stringify({}),
+    },
+  });
+  await processProvisioningJob(job.id);
+  return job.id;
+}
+
+/**
+ * Enqueue a HOSTING_CHANGE_PACKAGE job and run it immediately.
+ */
+export async function changeHostingPackage(opts: {
+  accountId: string;
+  newPackageId: string;
+  whmPackageName: string;
+}) {
+  const account = await prisma.hostingAccount.findUnique({ where: { id: opts.accountId } });
+  if (!account?.username) throw new Error("Account not provisioned yet");
+
+  const job = await prisma.provisioningJob.create({
+    data: {
+      type: "HOSTING_CHANGE_PACKAGE",
+      hostingAccountId: opts.accountId,
+      payload: JSON.stringify({ newPackageId: opts.newPackageId, whmPackageName: opts.whmPackageName }),
+    },
+  });
   await processProvisioningJob(job.id);
   return job.id;
 }

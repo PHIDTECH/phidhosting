@@ -132,15 +132,21 @@ export default async function HostingPage() {
                           {account.status}
                         </span>
                       </td>
-                      <td>
+                      <td className="flex items-center gap-2 flex-wrap">
+                        <Link
+                          href={`/dashboard/hosting/${account.id}`}
+                          className="text-xs font-medium text-brand-600 hover:text-brand-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap"
+                        >
+                          Manage
+                        </Link>
                         {account.status === "ACTIVE" && account.username && (
                           <a
                             href={`/api/dashboard/hosting/${account.id}/cpanel`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs font-medium text-brand-600 hover:text-brand-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap"
+                            className="text-xs font-medium text-slate-600 hover:text-slate-700 border border-slate-200 rounded px-2.5 py-1 whitespace-nowrap"
                           >
-                            Open cPanel
+                            cPanel
                           </a>
                         )}
                       </td>

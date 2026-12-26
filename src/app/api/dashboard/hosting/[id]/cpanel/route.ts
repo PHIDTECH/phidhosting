@@ -15,14 +15,14 @@ export async function GET(
   const { id } = await params;
   const account = await prisma.hostingAccount.findFirst({
     where: { id, userId: session.user.id },
-    select: { username: true, status: true, domain: true },
+    select: { username: true, status: true, domain: true, serverId: true },
   });
 
   if (!account || !account.username || account.status !== "ACTIVE") {
     return NextResponse.redirect(new URL("/dashboard/hosting?error=cpanel_unavailable", req.url));
   }
 
-  const result = await createWhmSession(account.username);
+  const result = await createWhmSession(account.username, account.serverId ?? undefined);
 
   if (!result.success || !result.loginUrl) {
     return NextResponse.redirect(new URL("/dashboard/hosting?error=cpanel_unavailable", req.url));

@@ -6,6 +6,7 @@ import {
   LayoutDashboard, Users, Globe, Server, Mail, FileText,
   CreditCard, Ticket, Cpu, Database, Shield, ClipboardList,
   Settings, ChevronLeft, ChevronRight, Activity, Building2, MessageSquare, Tag,
+  RefreshCw, Wifi, Send,
 } from "lucide-react";
 
 type NavItem = {
@@ -27,6 +28,9 @@ const navItems: NavItem[] = [
   { label: "Messages", href: "/admin/messages", icon: MessageSquare, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Provisioning", href: "/admin/provisioning", icon: Activity },
   { label: "Servers", href: "/admin/servers", icon: Cpu, roles: ["ADMIN", "SUPER_ADMIN", "HOSTING_MANAGER"] },
+  { label: "WHM Integration", href: "/admin/whm", icon: Wifi, roles: ["ADMIN", "SUPER_ADMIN", "HOSTING_MANAGER"] },
+  { label: "Renewals", href: "/admin/renewals", icon: RefreshCw, roles: ["ADMIN", "SUPER_ADMIN", "HOSTING_MANAGER", "FINANCE"] },
+  { label: "Email Center", href: "/admin/email-center", icon: Send, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "DNS & Registrars", href: "/admin/dns", icon: Database, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Staff & Roles", href: "/admin/staff", icon: Shield, roles: ["ADMIN", "SUPER_ADMIN"] },
   { label: "Audit Logs", href: "/admin/audit", icon: ClipboardList, roles: ["ADMIN", "SUPER_ADMIN"] },

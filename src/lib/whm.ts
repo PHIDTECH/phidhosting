@@ -190,13 +190,151 @@ export async function createWhmSession(username: string, serverId?: string): Pro
 }
 
 /**
- * Test connectivity to a WHM server — returns account summary for validation.
+ * Test connectivity to a WHM server and persist the result to WhmServerConfig.
  */
 export async function testWhmConnection(serverId: string): Promise<WhmResult & { accountCount?: number }> {
   const creds = await getCreds(serverId);
   if (creds.sandbox) return { success: false, error: "No credentials configured for this server" };
 
+  const start = Date.now();
   const result = await whmCall<{ acctinfo?: unknown[] }>("listaccts", { searchtype: "owner", search: creds.username, want: "user" }, serverId);
+  const durationMs = Date.now() - start;
+  const accountCount = (result.data?.acctinfo ?? []).length;
+
+  // Persist test result
+  try {
+    const cfg = await prisma.whmServerConfig.findUnique({ where: { serverId } });
+    if (cfg) {
+      await prisma.whmServerConfig.update({
+        where: { serverId },
+        data: {
+          connectionStatus: result.ok ? "CONNECTED" : "ERROR",
+          lastTestedAt: new Date(),
+          lastSuccessAt: result.ok ? new Date() : cfg.lastSuccessAt,
+          lastError: result.ok ? null : (result.reason ?? "Connection failed"),
+        },
+      });
+    }
+    // Write a monitor record
+    await prisma.serverMonitorRecord.create({
+      data: {
+        serverId,
+        status: result.ok ? "ONLINE" : "ERROR",
+        activeAccounts: result.ok ? accountCount : undefined,
+        rawData: JSON.stringify({ durationMs, ...result }),
+      },
+    });
+    // WHM API log
+    await prisma.whmApiLog.create({
+      data: {
+        serverId,
+        operation: "listaccts",
+        requestStatus: result.ok ? "SUCCESS" : "FAILED",
+        responseStatus: result.ok ? "OK" : "ERROR",
+        durationMs,
+        errorMessage: result.ok ? null : result.reason,
+      },
+    });
+  } catch (logErr) {
+    console.error("[WHM] failed to persist test result:", logErr);
+  }
+
   if (!result.ok) return { success: false, error: result.reason, raw: result.raw };
-  return { success: true, accountCount: (result.data?.acctinfo ?? []).length };
+  return { success: true, accountCount };
+}
+
+export interface WhmAccountSummary {
+  username: string;
+  domain: string;
+  plan: string;
+  diskused: string;
+  disklimit: string;
+  bwused: string;
+  bwlimit: string;
+  suspended: boolean;
+  email: string;
+}
+
+/**
+ * Retrieve full account details from WHM.
+ */
+export async function getWhmAccountSummary(username: string, serverId?: string): Promise<WhmResult & { account?: WhmAccountSummary }> {
+  const { sandbox } = await getCreds(serverId);
+  if (sandbox) {
+    return { success: true, sandbox: true, username, account: { username, domain: "", plan: "", diskused: "0", disklimit: "0", bwused: "0", bwlimit: "0", suspended: false, email: "" } };
+  }
+  const result = await whmCall<{ acctinfo?: WhmAccountSummary[] }>("accountsummary", { user: username }, serverId);
+  if (!result.ok) return { success: false, error: result.reason, raw: result.raw };
+  const account = result.data?.acctinfo?.[0];
+  if (!account) return { success: false, error: "Account not found in WHM response" };
+  return { success: true, username, account };
+}
+
+/**
+ * Change a cPanel account's hosting package.
+ */
+export async function changeWhmPackage(username: string, packageName: string, serverId?: string): Promise<WhmResult> {
+  const { sandbox } = await getCreds(serverId);
+  if (sandbox) {
+    console.info(`[WHM DEV] changepackage user=${username} pkg=${packageName}`);
+    return { success: true, sandbox: true, username };
+  }
+  const result = await whmCall("changepackage", { user: username, pkg: packageName }, serverId);
+  return result.ok
+    ? { success: true, username, raw: result.raw }
+    : { success: false, error: result.reason, raw: result.raw };
+}
+
+/**
+ * Select the best available server for a new account provisioning.
+ * Prefers the package's assigned server; falls back to any ACTIVE server.
+ */
+export async function selectProvisioningServer(packageId?: string): Promise<string | null> {
+  if (packageId) {
+    const pkg = await prisma.hostingPackage.findUnique({ where: { id: packageId }, select: { serverId: true } });
+    if (pkg?.serverId) {
+      const server = await prisma.hostingServer.findUnique({ where: { id: pkg.serverId }, select: { status: true } });
+      if (server?.status === "ACTIVE") return pkg.serverId;
+    }
+  }
+  // Fall back to first active server with WHM config
+  const servers = await prisma.hostingServer.findMany({
+    where: { status: "ACTIVE" },
+    include: { whmConfig: { select: { encryptedApiToken: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const s of servers) {
+    if (s.whmConfig?.encryptedApiToken) return s.id;
+  }
+  return null;
+}
+
+/**
+ * Log a WHM API call to WhmApiLog for auditing.
+ */
+export async function logWhmCall(opts: {
+  serverId: string;
+  operation: string;
+  success: boolean;
+  durationMs?: number;
+  error?: string;
+  orderId?: string;
+  userId?: string;
+  performedBy?: string;
+}) {
+  try {
+    await prisma.whmApiLog.create({
+      data: {
+        serverId: opts.serverId,
+        operation: opts.operation,
+        requestStatus: opts.success ? "SUCCESS" : "FAILED",
+        responseStatus: opts.success ? "OK" : "ERROR",
+        durationMs: opts.durationMs ?? null,
+        errorMessage: opts.error ?? null,
+        relatedOrderId: opts.orderId ?? null,
+        relatedUserId: opts.userId ?? null,
+        performedBy: opts.performedBy ?? null,
+      },
+    });
+  } catch { /* non-fatal */ }
 }
