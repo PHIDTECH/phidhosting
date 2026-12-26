@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Users, Eye } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { format } from "date-fns";
+import { DeleteCustomerButton } from "./DeleteCustomerButton";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Customers" };
@@ -121,9 +122,16 @@ export default async function CustomersPage({
                       <td>{format(new Date(c.createdAt), "dd MMM yyyy")}</td>
                       <td><span className={statusBadge(c.status)}>{c.status}</span></td>
                       <td>
-                        <Link href={`/admin/customers/${c.id}`} className="text-brand-600 hover:text-brand-800" title="View">
-                          <Eye className="h-4 w-4" />
-                        </Link>
+                        <div className="flex items-center gap-3">
+                          <Link href={`/admin/customers/${c.id}`} className="text-brand-600 hover:text-brand-800" title="View">
+                            <Eye className="h-4 w-4" />
+                          </Link>
+                          <DeleteCustomerButton
+                            customerId={c.id}
+                            email={c.email}
+                            serviceCount={c._count.hostingAccounts + c._count.emailServices}
+                          />
+                        </div>
                       </td>
                     </tr>
                   ))}

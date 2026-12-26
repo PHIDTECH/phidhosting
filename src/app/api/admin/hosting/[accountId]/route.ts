@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { suspendWhmAccount, unsuspendWhmAccount, terminateWhmAccount } from "@/lib/whm";
+import { suspendWhmAccount, unsuspendWhmAccount, terminateWhmAccount, createWhmSession } from "@/lib/whm";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
 
@@ -18,6 +18,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("suspend"), reason: z.string().max(500).optional() }),
   z.object({ action: z.literal("unsuspend") }),
   z.object({ action: z.literal("terminate") }),
+  z.object({ action: z.literal("sso") }),
 ]);
 
 export async function POST(req: NextRequest, ctx: Ctx) {
@@ -89,6 +90,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         },
       });
       return NextResponse.json({ success: true, message: `${account.domain} terminated and cPanel account removed.` });
+    }
+
+    case "sso": {
+      if (!account.username) return NextResponse.json({ error: "No cPanel username on this account" }, { status: 400 });
+      const result = await createWhmSession(account.username, account.serverId ?? undefined);
+      if (!result.success || !result.loginUrl) {
+        return NextResponse.json({ error: result.error ?? "Could not create cPanel session" }, { status: 502 });
+      }
+      await prisma.auditLog.create({
+        data: {
+          userId: session.user.id, action: "hosting.sso", resource: "HostingAccount", resourceId: accountId,
+          details: `Admin cPanel login for ${account.domain} (${account.username})`,
+        },
+      });
+      return NextResponse.json({ success: true, loginUrl: result.loginUrl });
     }
   }
 }

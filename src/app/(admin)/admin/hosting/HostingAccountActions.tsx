@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PauseCircle, PlayCircle, Trash2, Loader2 } from "lucide-react";
+import { PauseCircle, PlayCircle, Trash2, Loader2, ExternalLink } from "lucide-react";
 
 interface Props {
   accountId: string;
@@ -39,10 +39,31 @@ export function HostingAccountActions({ accountId, domain, status, username }: P
     act("terminate");
   };
 
+  const cpanel = async () => {
+    setLoading(true); setError("");
+    const r = await fetch(`/api/admin/hosting/${accountId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "sso" }),
+    });
+    const d = await r.json() as { loginUrl?: string; error?: string };
+    if (r.ok && d.loginUrl) window.open(d.loginUrl, "_blank", "noopener");
+    else setError(d.error ?? "SSO failed");
+    setLoading(false);
+  };
+
   return (
     <div className="flex items-center gap-1.5">
       {error && <span className="text-xs text-red-600 mr-1">{error}</span>}
       {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+
+      {username && status === "ACTIVE" && (
+        <button onClick={cpanel} disabled={loading}
+          className="text-xs text-slate-500 hover:text-brand-700 border border-slate-200 rounded px-2 py-1 flex items-center gap-1 hover:border-brand-300 transition-colors disabled:opacity-40"
+          title="Log in to this cPanel account">
+          <ExternalLink className="h-3 w-3" /> cPanel
+        </button>
+      )}
 
       {status === "ACTIVE" && (
         <button onClick={suspend} disabled={loading}
