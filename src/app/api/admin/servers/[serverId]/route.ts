@@ -3,9 +3,15 @@
  *
  * POST /api/admin/servers/[serverId]
  *   body: { action: "testConnection" }
+ *
+ * PATCH /api/admin/servers/[serverId]
+ *   body: editable server fields; apiToken rotates WhmServerConfig
  */
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { encryptSecret } from "@/lib/crypto";
 import { testWhmConnection } from "@/lib/whm";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
@@ -28,4 +34,86 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+}
+
+const patchSchema = z.object({
+  kind: z.enum(["hosting", "mail"]),
+  name: z.string().min(2).max(100).optional(),
+  hostname: z.string().min(3).max(255).optional(),
+  ipAddress: z.string().max(45).optional().or(z.literal("")),
+  apiUrl: z.preprocess(
+    (v) => typeof v === "string" && v.trim() && !/^https?:\/\//i.test(v.trim()) ? `https://${v.trim()}` : v,
+    z.string().trim().url("Enter a full URL like https://host.example.com").optional().or(z.literal(""))
+  ),
+  username: z.string().max(100).optional().or(z.literal("")),
+  apiToken: z.string().max(2000).optional().or(z.literal("")),
+  mailApiKey: z.string().max(2000).optional().or(z.literal("")),
+  status: z.enum(["ACTIVE", "MAINTENANCE", "OFFLINE"]).optional(),
+  isSandbox: z.boolean().optional(),
+  maxAccounts: z.coerce.number().int().positive().optional(),
+  notes: z.string().max(1000).optional().or(z.literal("")),
+});
+
+export async function PATCH(req: NextRequest, ctx: Ctx) {
+  try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    if (!ALLOWED.includes(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const { serverId } = await ctx.params;
+    const data = patchSchema.parse(await req.json());
+    const { kind, apiToken, mailApiKey, ...fields } = data;
+
+    const update: Record<string, unknown> = {};
+    if (fields.name !== undefined) update.name = fields.name;
+    if (fields.hostname !== undefined) update.hostname = fields.hostname;
+    if (fields.apiUrl !== undefined) update.apiUrl = fields.apiUrl || null;
+    if (fields.status !== undefined) update.status = fields.status;
+    if (fields.isSandbox !== undefined) update.isSandbox = fields.isSandbox;
+    if (fields.notes !== undefined) update.notes = fields.notes || null;
+
+    if (kind === "hosting") {
+      if (fields.ipAddress !== undefined) update.ipAddress = fields.ipAddress || null;
+      if (fields.username !== undefined) update.username = fields.username || null;
+      if (fields.maxAccounts !== undefined) update.maxAccounts = fields.maxAccounts;
+
+      const server = await prisma.hostingServer.update({ where: { id: serverId }, data: update });
+
+      // Upsert WHM config if credentials changed
+      const needsConfig = fields.apiUrl !== undefined || fields.username !== undefined || apiToken;
+      if (needsConfig) {
+        const whmApiUrl = fields.apiUrl || server.apiUrl;
+        const whmUsername = fields.username || server.username;
+        if (whmApiUrl && whmUsername) {
+          let whmPort = 2087;
+          try { const u = new URL(whmApiUrl); if (u.port) whmPort = parseInt(u.port, 10); } catch { }
+          const updateData = { whmApiUrl, whmPort, whmUsername, ...(apiToken ? { encryptedApiToken: encryptSecret(apiToken) } : {}) };
+          await prisma.whmServerConfig.upsert({
+            where: { serverId },
+            update: updateData,
+            create: { serverId, ...updateData, encryptedApiToken: apiToken ? encryptSecret(apiToken) : "", verifySsl: true, connectionStatus: "UNKNOWN", createdBy: session.user.id },
+          });
+        }
+      }
+
+      await prisma.auditLog.create({
+        data: { userId: session.user.id, action: "server.update.hosting", resource: "HostingServer", resourceId: serverId, details: `Updated ${server.hostname}${apiToken ? " + rotated API token" : ""}` },
+      });
+      return NextResponse.json({ success: true, server });
+    }
+
+    const server = await prisma.mailServer.update({ where: { id: serverId }, data: update });
+    if (mailApiKey) {
+      await prisma.mailServer.update({ where: { id: serverId }, data: { notes: `enc:${encryptSecret(mailApiKey)}` } });
+    }
+
+    await prisma.auditLog.create({
+      data: { userId: session.user.id, action: "server.update.mail", resource: "MailServer", resourceId: serverId, details: `Updated ${server.hostname}` },
+    });
+    return NextResponse.json({ success: true, server });
+  } catch (err) {
+    if (err instanceof z.ZodError) return NextResponse.json({ error: err.issues[0]?.message ?? "Invalid input" }, { status: 400 });
+    console.error("[Admin servers PATCH]", err);
+    return NextResponse.json({ error: "Failed to update server." }, { status: 500 });
+  }
 }

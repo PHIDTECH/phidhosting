@@ -5,6 +5,7 @@ import { Cpu, Mail, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddServerForm } from "./AddServerForm";
 import { TestConnectionButton } from "./TestConnectionButton";
+import { EditServerButton } from "./EditServerButton";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -71,6 +72,7 @@ export default async function AdminServersPage() {
                   {s.maxAccounts && <Row label="Max Capacity" value={String(s.maxAccounts)} />}
                   <div className="pt-2 border-t border-slate-100 flex items-center gap-3 flex-wrap">
                     <TestConnectionButton serverId={s.id} />
+                    <EditServerButton server={{ id: s.id, kind: "hosting", name: s.name, hostname: s.hostname, ipAddress: s.ipAddress, apiUrl: s.apiUrl, username: s.username, status: s.status, isSandbox: s.isSandbox, maxAccounts: s.maxAccounts, notes: s.notes }} />
                     <a
                       href={`https://${s.hostname}:2087`}
                       target="_blank"
@@ -112,8 +114,9 @@ export default async function AdminServersPage() {
                   <Row label="Hostname" value={s.hostname} />
                   <Row label="Mode" value={s.isSandbox ? "Sandbox" : "Production"} />
                   <Row label="Email Services" value={`${s._count.emailServices} services`} />
-                  {s.apiUrl && (
-                    <div className="pt-2 border-t border-slate-100">
+                  <div className="pt-2 border-t border-slate-100 flex items-center gap-3 flex-wrap">
+                    <EditServerButton server={{ id: s.id, kind: "mail", name: s.name, hostname: s.hostname, apiUrl: s.apiUrl, status: s.status, isSandbox: s.isSandbox, notes: s.notes }} />
+                    {s.apiUrl && (
                       <a
                         href={`https://${s.hostname}`}
                         target="_blank"
@@ -123,8 +126,8 @@ export default async function AdminServersPage() {
                         <ExternalLink className="h-3.5 w-3.5" />
                         Open Mailcow Admin
                       </a>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             ))}
