@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!ALLOWED.includes(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { serverId } = await ctx.params;
-  const { action } = (await req.json()) as { action?: string };
+  const { action, createCustomers } = (await req.json()) as { action?: string; createCustomers?: boolean };
 
   if (action === "testConnection") {
     const result = await testWhmConnection(serverId);
@@ -34,11 +34,12 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
 
   if (action === "syncAccounts") {
-    const result = await syncWhmAccounts(serverId);
+    const result = await syncWhmAccounts(serverId, { createCustomers: !!createCustomers });
     if (!result.success) {
       return NextResponse.json({ success: false, error: result.error ?? "Sync failed" }, { status: 502 });
     }
     const parts = [`${result.imported} imported`, `${result.updated} refreshed`];
+    if (result.customersCreated) parts.push(`${result.customersCreated} customer${result.customersCreated !== 1 ? "s" : ""} created`);
     if (result.unmatched.length) parts.push(`${result.unmatched.length} unmatched`);
     if (result.noPackage.length) parts.push(`${result.noPackage.length} missing package`);
     return NextResponse.json({

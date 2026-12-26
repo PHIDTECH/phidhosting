@@ -315,6 +315,7 @@ export interface WhmSyncResult {
   total: number;
   imported: number;
   updated: number;
+  customersCreated: number;
   unmatched: string[];
   noPackage: string[];
 }
@@ -334,10 +335,10 @@ function parseMb(v?: string): number | null {
  * Matches local users by the account's contact email; skips accounts
  * already in the DB (refreshes their usage/status instead).
  */
-export async function syncWhmAccounts(serverId: string): Promise<WhmSyncResult> {
+export async function syncWhmAccounts(serverId: string, opts: { createCustomers?: boolean } = {}): Promise<WhmSyncResult> {
   const start = Date.now();
   const list = await listWhmAccounts(serverId);
-  const out: WhmSyncResult = { success: false, total: 0, imported: 0, updated: 0, unmatched: [], noPackage: [] };
+  const out: WhmSyncResult = { success: false, total: 0, imported: 0, updated: 0, customersCreated: 0, unmatched: [], noPackage: [] };
 
   if (!list.success) {
     out.error = list.error ?? "listaccts failed";
@@ -388,7 +389,14 @@ export async function syncWhmAccounts(serverId: string): Promise<WhmSyncResult> 
     }
 
     const email = (a.email ?? "").trim().toLowerCase();
-    const user = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+    let user = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+    if (!user && email && opts.createCustomers) {
+      user = await prisma.user.create({
+        data: { email, name: (a.domain ?? username).trim(), role: "CUSTOMER", status: "ACTIVE" },
+        select: { id: true },
+      });
+      out.customersCreated++;
+    }
     if (!user) {
       out.unmatched.push(`${username} (${a.domain}${email ? `, ${email}` : ", no contact email"})`);
       continue;

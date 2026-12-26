@@ -11,6 +11,7 @@ export function SyncAccountsButton({ serverId }: { serverId: string }) {
   const [state, setState] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [msg, setMsg] = useState("");
   const [details, setDetails] = useState<SyncDetails | null>(null);
+  const [createCustomers, setCreateCustomers] = useState(true);
 
   const sync = async () => {
     setState("loading");
@@ -19,7 +20,7 @@ export function SyncAccountsButton({ serverId }: { serverId: string }) {
       const r = await fetch(`/api/admin/servers/${serverId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "syncAccounts" }),
+        body: JSON.stringify({ action: "syncAccounts", createCustomers }),
       });
       const d = await r.json() as { success?: boolean; message?: string; error?: string; details?: SyncDetails };
       if (r.ok && d.success) {
@@ -53,6 +54,15 @@ export function SyncAccountsButton({ serverId }: { serverId: string }) {
          <RefreshCw className="h-3.5 w-3.5" />}
         {state === "idle" ? "Sync Accounts from WHM" : state === "loading" ? "Syncing…" : msg}
       </button>
+      <label className="flex items-center gap-1.5 mt-1.5 text-xs text-slate-500 cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={createCustomers}
+          onChange={(e) => setCreateCustomers(e.target.checked)}
+          className="rounded"
+        />
+        Auto-create customers for unmatched emails
+      </label>
       {state === "ok" && details && (details.unmatched?.length || details.noPackage?.length) ? (
         <div className="mt-2 rounded bg-amber-50 border border-amber-200 px-2 py-1.5 text-xs text-amber-800 space-y-1">
           {details.unmatched && details.unmatched.length > 0 && (
