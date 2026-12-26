@@ -237,9 +237,9 @@ export async function testWhmConnection(serverId: string): Promise<WhmResult & {
 
   const start = Date.now();
   // No owner filter — count every cPanel account the reseller can see
-  const result = await whmCall<{ acctinfo?: unknown[] }>("listaccts", { want: "user" }, serverId);
+  const result = await whmCall<{ acct?: unknown[] }>("listaccts", { want: "user" }, serverId);
   const durationMs = Date.now() - start;
-  const accountCount = (result.data?.acctinfo ?? []).length;
+  const accountCount = (result.data?.acct ?? []).length;
 
   // Persist test result
   try {
@@ -304,9 +304,9 @@ export interface WhmAccountListItem {
 export async function listWhmAccounts(serverId?: string): Promise<WhmResult & { accounts?: WhmAccountListItem[] }> {
   const { sandbox } = await getCreds(serverId);
   if (sandbox) return { success: true, sandbox: true, accounts: [] };
-  const result = await whmCall<{ acctinfo?: WhmAccountListItem[] }>("listaccts", {}, serverId);
+  const result = await whmCall<{ acct?: WhmAccountListItem[] }>("listaccts", {}, serverId);
   if (!result.ok) return { success: false, error: result.reason, raw: result.raw };
-  return { success: true, accounts: result.data?.acctinfo ?? [], raw: result.raw };
+  return { success: true, accounts: result.data?.acct ?? [], raw: result.raw };
 }
 
 export interface WhmSyncResult {
@@ -445,9 +445,9 @@ export async function getWhmAccountSummary(username: string, serverId?: string):
   if (sandbox) {
     return { success: true, sandbox: true, username, account: { username, domain: "", plan: "", diskused: "0", disklimit: "0", bwused: "0", bwlimit: "0", suspended: false, email: "" } };
   }
-  const result = await whmCall<{ acctinfo?: WhmAccountSummary[] }>("accountsummary", { user: username }, serverId);
+  const result = await whmCall<{ acct?: WhmAccountSummary[] }>("accountsummary", { user: username }, serverId);
   if (!result.ok) return { success: false, error: result.reason, raw: result.raw };
-  const account = result.data?.acctinfo?.[0];
+  const account = result.data?.acct?.[0];
   if (!account) return { success: false, error: "Account not found in WHM response" };
   return { success: true, username, account };
 }
