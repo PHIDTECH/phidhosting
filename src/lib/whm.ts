@@ -53,7 +53,17 @@ async function getCreds(serverId?: string): Promise<WhmCreds> {
       const cfg = await prisma.whmServerConfig.findUnique({ where: { serverId } });
       if (cfg?.encryptedApiToken && cfg.whmApiUrl && cfg.whmUsername) {
         const token = decryptSecret(cfg.encryptedApiToken);
-        return { host: cfg.whmApiUrl.replace(/\/$/, ""), username: cfg.whmUsername, token, sandbox: false, verifySsl: cfg.verifySsl };
+        let host = cfg.whmApiUrl.replace(/\/$/, "");
+        // Guard against placeholder/invalid stored URLs — derive from server hostname
+        try {
+          const u = new URL(host);
+          if (!u.hostname || u.hostname.toLowerCase() === "hostname") throw new Error("placeholder host");
+        } catch {
+          const srv = await prisma.hostingServer.findUnique({ where: { id: serverId }, select: { hostname: true } });
+          host = `https://${srv?.hostname ?? "localhost"}:${cfg.whmPort || 2087}`;
+          console.warn(`[WHM] invalid whmApiUrl for server ${serverId} — derived ${host} from hostname`);
+        }
+        return { host, username: cfg.whmUsername, token, sandbox: false, verifySsl: cfg.verifySsl };
       }
     } catch (err) {
       console.error("[WHM] failed to load/decrypt server config:", err);
@@ -100,7 +110,15 @@ async function whmCall<T = Record<string, unknown>>(
   for (const [k, v] of Object.entries(params)) query.set(k, String(v));
 
   try {
-    const res = await whmRequest(host, `/json-api/${func}?${query}`, `whm ${username}:${token}`, verifySsl);
+    let res = await whmRequest(host, `/json-api/${func}?${query}`, `whm ${username}:${token}`, verifySsl);
+
+    // WHM API also accepts HTTP Basic auth (username:password). If the token
+    // header is rejected, retry as Basic so the stored secret can be either
+    // an API token or the reseller's WHM password.
+    if (res.status === 401 || res.status === 403) {
+      const basic = Buffer.from(`${username}:${token}`).toString("base64");
+      res = await whmRequest(host, `/json-api/${func}?${query}`, `Basic ${basic}`, verifySsl);
+    }
 
     const data = JSON.parse(res.body) as {
       metadata?: { result?: number; reason?: string };
