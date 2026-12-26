@@ -283,6 +283,148 @@ export async function testWhmConnection(serverId: string): Promise<WhmResult & {
   return { success: true, accountCount };
 }
 
+export interface WhmAccountListItem {
+  user: string;
+  domain: string;
+  plan: string;
+  email: string;
+  owner?: string;
+  suspended: string | number;
+  suspendreason?: string;
+  diskused?: string;
+  disklimit?: string;
+  unix_startdate?: number | string;
+  startdate?: string;
+  ip?: string;
+}
+
+/**
+ * Fetch the full list of cPanel accounts visible to the reseller.
+ */
+export async function listWhmAccounts(serverId?: string): Promise<WhmResult & { accounts?: WhmAccountListItem[] }> {
+  const { sandbox } = await getCreds(serverId);
+  if (sandbox) return { success: true, sandbox: true, accounts: [] };
+  const result = await whmCall<{ acctinfo?: WhmAccountListItem[] }>("listaccts", {}, serverId);
+  if (!result.ok) return { success: false, error: result.reason, raw: result.raw };
+  return { success: true, accounts: result.data?.acctinfo ?? [], raw: result.raw };
+}
+
+export interface WhmSyncResult {
+  success: boolean;
+  error?: string;
+  total: number;
+  imported: number;
+  updated: number;
+  unmatched: string[];
+  noPackage: string[];
+}
+
+function parseMb(v?: string): number | null {
+  if (!v) return null;
+  const m = /^([\d.]+)\s*(G|M|K)?B?/i.exec(v.trim());
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = (m[2] ?? "M").toUpperCase();
+  return Math.round(unit === "G" ? n * 1024 : unit === "K" ? n / 1024 : n);
+}
+
+/**
+ * Import cPanel accounts from WHM into HostingAccount records.
+ * Matches local users by the account's contact email; skips accounts
+ * already in the DB (refreshes their usage/status instead).
+ */
+export async function syncWhmAccounts(serverId: string): Promise<WhmSyncResult> {
+  const start = Date.now();
+  const list = await listWhmAccounts(serverId);
+  const out: WhmSyncResult = { success: false, total: 0, imported: 0, updated: 0, unmatched: [], noPackage: [] };
+
+  if (!list.success) {
+    out.error = list.error ?? "listaccts failed";
+    await logWhmCall({ serverId, operation: "syncaccts", success: false, durationMs: Date.now() - start, error: out.error });
+    return out;
+  }
+
+  const accounts = list.accounts ?? [];
+  out.total = accounts.length;
+
+  // Package resolution: WHM plan name → local HostingPackage
+  const [mappings, packages] = await Promise.all([
+    prisma.whmPackageMapping.findMany({ where: { serverId }, select: { whmPackageName: true, hostingPackageId: true } }),
+    prisma.hostingPackage.findMany({ where: { isActive: true }, select: { id: true, cPanelPackageName: true } }),
+  ]);
+  const planMap = new Map(mappings.map((m) => [m.whmPackageName.toLowerCase(), m.hostingPackageId]));
+  for (const p of packages) {
+    if (p.cPanelPackageName && !planMap.has(p.cPanelPackageName.toLowerCase())) {
+      planMap.set(p.cPanelPackageName.toLowerCase(), p.id);
+    }
+  }
+  const fallbackPackageId = packages[0]?.id ?? null;
+
+  const existing = await prisma.hostingAccount.findMany({
+    where: { serverId },
+    select: { id: true, username: true, domain: true },
+  });
+  const byUsername = new Map(existing.filter((e) => e.username).map((e) => [e.username!.toLowerCase(), e.id]));
+  const byDomain = new Map(existing.map((e) => [e.domain.toLowerCase(), e.id]));
+
+  for (const a of accounts) {
+    const username = a.user?.trim();
+    if (!username) continue;
+
+    const status = String(a.suspended) === "1" ? "SUSPENDED" : "ACTIVE";
+    const usage = {
+      status,
+      storageUsedMB: parseMb(a.diskused),
+      bandwidthUsedMB: null as number | null,
+      ...(status === "SUSPENDED" ? { suspendedAt: new Date(), suspendReason: a.suspendreason || "Suspended in WHM" } : {}),
+    };
+
+    const existingId = byUsername.get(username.toLowerCase()) ?? byDomain.get((a.domain ?? "").toLowerCase());
+    if (existingId) {
+      await prisma.hostingAccount.update({ where: { id: existingId }, data: usage });
+      out.updated++;
+      continue;
+    }
+
+    const email = (a.email ?? "").trim().toLowerCase();
+    const user = email ? await prisma.user.findUnique({ where: { email }, select: { id: true } }) : null;
+    if (!user) {
+      out.unmatched.push(`${username} (${a.domain}${email ? `, ${email}` : ", no contact email"})`);
+      continue;
+    }
+
+    const packageId = planMap.get((a.plan ?? "").toLowerCase()) ?? fallbackPackageId;
+    if (!packageId) {
+      out.noPackage.push(`${username} (plan "${a.plan}")`);
+      continue;
+    }
+
+    await prisma.hostingAccount.create({
+      data: {
+        userId: user.id,
+        packageId,
+        serverId,
+        domain: a.domain ?? username,
+        username,
+        billingPeriod: "MONTHLY",
+        startDate: a.unix_startdate ? new Date(Number(a.unix_startdate) * 1000) : new Date(),
+        ...usage,
+      },
+    });
+    out.imported++;
+  }
+
+  out.success = true;
+  await logWhmCall({
+    serverId, operation: "syncaccts", success: true, durationMs: Date.now() - start,
+    error: out.unmatched.length || out.noPackage.length
+      ? `${out.unmatched.length} unmatched user(s), ${out.noPackage.length} without package`
+      : undefined,
+  });
+  return out;
+}
+
 export interface WhmAccountSummary {
   username: string;
   domain: string;

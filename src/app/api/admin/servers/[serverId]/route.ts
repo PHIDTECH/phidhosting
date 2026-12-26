@@ -12,7 +12,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto";
-import { testWhmConnection } from "@/lib/whm";
+import { testWhmConnection, syncWhmAccounts } from "@/lib/whm";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
 
@@ -31,6 +31,21 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     return result.success
       ? NextResponse.json({ success: true, message: `Connected — ${result.accountCount ?? 0} accounts visible` })
       : NextResponse.json({ success: false, error: result.error ?? "Connection failed" }, { status: 502 });
+  }
+
+  if (action === "syncAccounts") {
+    const result = await syncWhmAccounts(serverId);
+    if (!result.success) {
+      return NextResponse.json({ success: false, error: result.error ?? "Sync failed" }, { status: 502 });
+    }
+    const parts = [`${result.imported} imported`, `${result.updated} refreshed`];
+    if (result.unmatched.length) parts.push(`${result.unmatched.length} unmatched`);
+    if (result.noPackage.length) parts.push(`${result.noPackage.length} missing package`);
+    return NextResponse.json({
+      success: true,
+      message: `Synced ${result.total} WHM account${result.total !== 1 ? "s" : ""}: ${parts.join(", ")}`,
+      details: result,
+    });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

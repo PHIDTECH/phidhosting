@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TestConnectionButton } from "../servers/TestConnectionButton";
+import { SyncAccountsButton } from "../servers/SyncAccountsButton";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "WHM Integration" };
@@ -144,8 +145,9 @@ export default async function WhmIntegrationPage() {
                         </span>
                       </div>
                     )}
-                    <div className="pt-2 border-t border-slate-100">
+                    <div className="pt-2 border-t border-slate-100 flex items-start gap-2">
                       <TestConnectionButton serverId={s.id} />
+                      <SyncAccountsButton serverId={s.id} />
                     </div>
                   </CardContent>
                 </Card>
