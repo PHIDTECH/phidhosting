@@ -50,6 +50,7 @@ const patchSchema = z.object({
   mailApiKey: z.string().max(2000).optional().or(z.literal("")),
   status: z.enum(["ACTIVE", "MAINTENANCE", "OFFLINE"]).optional(),
   isSandbox: z.boolean().optional(),
+  verifySsl: z.boolean().optional(),
   maxAccounts: z.coerce.number().int().positive().optional(),
   notes: z.string().max(1000).optional().or(z.literal("")),
 });
@@ -80,18 +81,22 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
       const server = await prisma.hostingServer.update({ where: { id: serverId }, data: update });
 
       // Upsert WHM config if credentials changed
-      const needsConfig = fields.apiUrl !== undefined || fields.username !== undefined || apiToken;
+      const needsConfig = fields.apiUrl !== undefined || fields.username !== undefined || fields.verifySsl !== undefined || apiToken;
       if (needsConfig) {
         const whmApiUrl = fields.apiUrl || server.apiUrl;
         const whmUsername = fields.username || server.username;
         if (whmApiUrl && whmUsername) {
           let whmPort = 2087;
           try { const u = new URL(whmApiUrl); if (u.port) whmPort = parseInt(u.port, 10); } catch { }
-          const updateData = { whmApiUrl, whmPort, whmUsername, ...(apiToken ? { encryptedApiToken: encryptSecret(apiToken) } : {}) };
+          const updateData = {
+            whmApiUrl, whmPort, whmUsername,
+            ...(fields.verifySsl !== undefined ? { verifySsl: fields.verifySsl } : {}),
+            ...(apiToken ? { encryptedApiToken: encryptSecret(apiToken) } : {}),
+          };
           await prisma.whmServerConfig.upsert({
             where: { serverId },
             update: updateData,
-            create: { serverId, ...updateData, encryptedApiToken: apiToken ? encryptSecret(apiToken) : "", verifySsl: true, connectionStatus: "UNKNOWN", createdBy: session.user.id },
+            create: { serverId, ...updateData, encryptedApiToken: apiToken ? encryptSecret(apiToken) : "", verifySsl: fields.verifySsl ?? true, connectionStatus: "UNKNOWN", createdBy: session.user.id },
           });
         }
       }

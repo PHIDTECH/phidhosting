@@ -22,7 +22,7 @@ export default async function AdminServersPage() {
   const [hostingServers, mailServers] = await Promise.all([
     prisma.hostingServer.findMany({
       orderBy: { name: "asc" },
-      include: { _count: { select: { hostingAccounts: true, packages: true } } },
+      include: { whmConfig: true, _count: { select: { hostingAccounts: true, packages: true } } },
     }),
     prisma.mailServer.findMany({
       orderBy: { name: "asc" },
@@ -72,7 +72,7 @@ export default async function AdminServersPage() {
                   {s.maxAccounts && <Row label="Max Capacity" value={String(s.maxAccounts)} />}
                   <div className="pt-2 border-t border-slate-100 flex items-center gap-3 flex-wrap">
                     <TestConnectionButton serverId={s.id} />
-                    <EditServerButton server={{ id: s.id, kind: "hosting", name: s.name, hostname: s.hostname, ipAddress: s.ipAddress, apiUrl: s.apiUrl, username: s.username, status: s.status, isSandbox: s.isSandbox, maxAccounts: s.maxAccounts, notes: s.notes }} />
+                    <EditServerButton server={{ id: s.id, kind: "hosting", name: s.name, hostname: s.hostname, ipAddress: s.ipAddress, apiUrl: s.apiUrl, username: s.username, status: s.status, isSandbox: s.isSandbox, verifySsl: s.whmConfig?.verifySsl, maxAccounts: s.maxAccounts, notes: s.notes }} />
                     <a
                       href={`https://${s.hostname}:2087`}
                       target="_blank"

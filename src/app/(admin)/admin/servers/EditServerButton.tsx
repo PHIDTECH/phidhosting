@@ -17,6 +17,7 @@ interface ServerEditData {
   username?: string | null;
   status: string;
   isSandbox: boolean;
+  verifySsl?: boolean;
   maxAccounts?: number | null;
   notes?: string | null;
 }
@@ -36,6 +37,7 @@ export function EditServerButton({ server }: { server: ServerEditData }) {
     mailApiKey: "",
     status: server.status,
     isSandbox: server.isSandbox,
+    verifySsl: server.verifySsl ?? true,
     maxAccounts: server.maxAccounts != null ? String(server.maxAccounts) : "",
     notes: server.notes ?? "",
   });
@@ -129,6 +131,13 @@ export function EditServerButton({ server }: { server: ServerEditData }) {
         <input type="checkbox" checked={form.isSandbox} onChange={(e) => set("isSandbox", e.target.checked)} className="rounded border-slate-300" />
         Sandbox mode (no live provisioning)
       </label>
+
+      {server.kind === "hosting" && (
+        <label className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+          <input type="checkbox" checked={form.verifySsl} onChange={(e) => set("verifySsl", e.target.checked)} className="rounded border-slate-300" />
+          Verify WHM TLS certificate (uncheck for self-signed cPanel certs)
+        </label>
+      )}
 
       <div>
         <label className="block text-sm font-medium text-slate-700 mb-1.5">Notes</label>

@@ -13,6 +13,8 @@
  * WHM_SANDBOX=true (or missing credentials) → simulate all provisioning
  */
 
+import https from "node:https";
+import http from "node:http";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto";
 
@@ -41,6 +43,7 @@ interface WhmCreds {
   username: string;
   token: string;
   sandbox: boolean;
+  verifySsl: boolean;
 }
 
 async function getCreds(serverId?: string): Promise<WhmCreds> {
@@ -50,7 +53,7 @@ async function getCreds(serverId?: string): Promise<WhmCreds> {
       const cfg = await prisma.whmServerConfig.findUnique({ where: { serverId } });
       if (cfg?.encryptedApiToken && cfg.whmApiUrl && cfg.whmUsername) {
         const token = decryptSecret(cfg.encryptedApiToken);
-        return { host: cfg.whmApiUrl.replace(/\/$/, ""), username: cfg.whmUsername, token, sandbox: false };
+        return { host: cfg.whmApiUrl.replace(/\/$/, ""), username: cfg.whmUsername, token, sandbox: false, verifySsl: cfg.verifySsl };
       }
     } catch (err) {
       console.error("[WHM] failed to load/decrypt server config:", err);
@@ -62,7 +65,28 @@ async function getCreds(serverId?: string): Promise<WhmCreds> {
   const username = process.env.WHM_USERNAME ?? "";
   const token = process.env.WHM_API_TOKEN ?? "";
   const sandbox = process.env.WHM_SANDBOX !== "false" || !host || !username || !token;
-  return { host, username, token, sandbox };
+  const verifySsl = process.env.WHM_VERIFY_SSL !== "false";
+  return { host, username, token, sandbox, verifySsl };
+}
+
+function whmRequest(host: string, path: string, authHeader: string, verifySsl: boolean): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const transport = host.startsWith("http://") ? http : https;
+    const req = transport.request(`${host}${path}`, {
+      method: "GET",
+      headers: { Authorization: authHeader },
+      ...(transport === https ? { rejectUnauthorized: verifySsl } : {}),
+      timeout: 15000,
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("WHM request timeout")));
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 async function whmCall<T = Record<string, unknown>>(
@@ -70,30 +94,27 @@ async function whmCall<T = Record<string, unknown>>(
   params: Record<string, string | number> = {},
   serverId?: string,
 ): Promise<{ ok: boolean; data?: T; reason?: string; raw?: unknown }> {
-  const { host, username, token } = await getCreds(serverId);
+  const { host, username, token, verifySsl } = await getCreds(serverId);
 
   const query = new URLSearchParams({ "api.version": "1" });
   for (const [k, v] of Object.entries(params)) query.set(k, String(v));
 
   try {
-    const res = await fetch(`${host}/json-api/${func}?${query}`, {
-      signal: AbortSignal.timeout(15000),
-      headers: { Authorization: `whm ${username}:${token}` },
-    });
+    const res = await whmRequest(host, `/json-api/${func}?${query}`, `whm ${username}:${token}`, verifySsl);
 
-    const data = (await res.json()) as {
+    const data = JSON.parse(res.body) as {
       metadata?: { result?: number; reason?: string };
       data?: T;
     };
 
-    const ok = res.ok && data.metadata?.result === 1;
+    const ok = res.status >= 200 && res.status < 300 && data.metadata?.result === 1;
     if (!ok) {
       return { ok: false, reason: data.metadata?.reason || `WHM HTTP ${res.status}`, raw: data };
     }
     return { ok: true, data: data.data, raw: data };
   } catch (err) {
     console.error(`[WHM] ${func} network error:`, err);
-    return { ok: false, reason: "WHM network error" };
+    return { ok: false, reason: `WHM network error: ${err instanceof Error ? err.message : "unknown"}` };
   }
 }
 
