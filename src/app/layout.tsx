@@ -31,7 +31,6 @@ export async function generateMetadata(): Promise<Metadata> {
     publisher: "PHIDHOSTING",
     metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://phidhosting.com"),
     alternates: { canonical: "/" },
-    icons: logoUrl ? { icon: logoUrl } : undefined,
     openGraph: {
       type: "website",
       locale: "en_US",

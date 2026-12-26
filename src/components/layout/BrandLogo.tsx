@@ -20,7 +20,11 @@ export function BrandLogo({ initialUrl }: { initialUrl?: string | null }) {
   if (url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt="PHIDHOSTING" className="h-9 w-auto object-contain" />
+      <img
+        src={url}
+        alt="PHIDHOSTING"
+        className="h-9 w-9 rounded-lg object-contain"
+      />
     );
   }
 
