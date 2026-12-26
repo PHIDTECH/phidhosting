@@ -1,9 +1,11 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { Mail, Send, FileText, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Mail, Send, FileText, Clock, CheckCircle2, XCircle, Settings2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ComposeEmailForm } from "./ComposeEmailForm";
+import { EmailProviderSettings } from "./EmailProviderSettings";
+import { getMailConfig } from "@/lib/mailer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Email Center" };
@@ -15,7 +17,7 @@ export default async function EmailCenterPage() {
   if (!session?.user) redirect("/login");
   if (!ALLOWED.includes(session.user.role)) redirect("/admin");
 
-  const [templates, recentNotifications, customerCount] = await Promise.all([
+  const [templates, recentNotifications, customerCount, mailCfg, dbKeyRow] = await Promise.all([
     prisma.notificationTemplate.findMany({ orderBy: { name: "asc" } }),
     prisma.notification.findMany({
       orderBy: { createdAt: "desc" },
@@ -23,9 +25,12 @@ export default async function EmailCenterPage() {
       include: { user: { select: { email: true, name: true } } },
     }),
     prisma.user.count({ where: { role: "CUSTOMER", status: "ACTIVE" } }),
+    getMailConfig(),
+    prisma.systemSetting.findUnique({ where: { key: "smtp2go_api_key" }, select: { value: true } }),
   ]);
 
-  const smtp2goConfigured = !!process.env.SMTP2GO_API_KEY;
+  const keySource = dbKeyRow?.value ? "database" : process.env.SMTP2GO_API_KEY ? "environment" : "none";
+  const smtp2goConfigured = !!mailCfg.smtp2goKey;
   const smtpConfigured = !!process.env.SMTP_HOST;
   const emailEnabled = smtp2goConfigured || smtpConfigured;
 
@@ -47,7 +52,7 @@ export default async function EmailCenterPage() {
               : <XCircle className="h-6 w-6 text-slate-300 flex-shrink-0" />}
             <div>
               <p className="text-sm font-semibold text-slate-800">SMTP2GO</p>
-              <p className="text-xs text-slate-500">{smtp2goConfigured ? "API key configured" : "Not configured — set SMTP2GO_API_KEY"}</p>
+              <p className="text-xs text-slate-500">{smtp2goConfigured ? `API key configured (${keySource})` : "Not configured — add key below"}</p>
             </div>
           </CardContent>
         </Card>
@@ -79,6 +84,21 @@ export default async function EmailCenterPage() {
           <code>SMTP_HOST</code> in your environment variables to enable email sending.
         </div>
       )}
+
+      {/* Provider settings */}
+      <section>
+        <h2 className="font-heading font-semibold text-slate-800 flex items-center gap-2 mb-4">
+          <Settings2 className="h-5 w-5 text-brand-600" />
+          Email Provider Settings
+        </h2>
+        <EmailProviderSettings
+          hasKey={smtp2goConfigured}
+          keySource={keySource}
+          sender={mailCfg.sender}
+          replyTo={mailCfg.replyTo ?? ""}
+          notifyEmail={mailCfg.notifyEmail ?? ""}
+        />
+      </section>
 
       {/* Compose */}
       <section>

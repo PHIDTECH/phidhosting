@@ -13,9 +13,41 @@
  *   SMTP_FROM          — Sender (default: PHIDHOSTING <noreply@phidhosting.com>)
  */
 import nodemailer from "nodemailer";
+import { prisma } from "@/lib/prisma";
+import { decryptSecret } from "@/lib/crypto";
 
-const DEFAULT_FROM = process.env.SMTP_FROM || "PHIDHOSTING <noreply@phidhosting.com>";
 const SMTP2GO_URL = "https://api.smtp2go.com/v3/email/send";
+
+interface MailConfig {
+  smtp2goKey: string;
+  sender: string;
+  replyTo?: string;
+  notifyEmail?: string;
+}
+
+async function getMailConfig(): Promise<MailConfig> {
+  let smtp2goKey = process.env.SMTP2GO_API_KEY ?? "";
+  let sender = process.env.SMTP_FROM || "PHIDHOSTING <noreply@phidhosting.com>";
+  let replyTo: string | undefined;
+  let notifyEmail: string | undefined;
+
+  try {
+    const rows = await prisma.systemSetting.findMany({
+      where: { key: { in: ["smtp2go_api_key", "smtp_from", "smtp_reply_to", "notify_email"] } },
+      select: { key: true, value: true },
+    });
+    for (const r of rows) {
+      if (r.key === "smtp2go_api_key" && r.value) smtp2goKey = decryptSecret(r.value);
+      if (r.key === "smtp_from" && r.value) sender = r.value;
+      if (r.key === "smtp_reply_to" && r.value) replyTo = r.value;
+      if (r.key === "notify_email" && r.value) notifyEmail = r.value;
+    }
+  } catch { /* fall back to env */ }
+
+  return { smtp2goKey, sender, replyTo, notifyEmail };
+}
+
+export { getMailConfig };
 
 export interface MailOptions {
   to: string;
@@ -30,16 +62,16 @@ export interface MailOptions {
  * Returns true on success, false if no transport configured.
  */
 export async function sendMail(opts: MailOptions): Promise<boolean> {
-  const smtp2goKey = process.env.SMTP2GO_API_KEY;
-  if (smtp2goKey) {
+  const cfg = await getMailConfig();
+  if (cfg.smtp2goKey) {
     try {
       const res = await fetch(SMTP2GO_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          api_key: smtp2goKey,
+          api_key: cfg.smtp2goKey,
           to: [opts.to],
-          sender: DEFAULT_FROM,
+          sender: cfg.sender,
           subject: opts.subject,
           html_body: opts.html,
           text_body: opts.text || stripHtml(opts.html ?? ""),
@@ -67,12 +99,12 @@ export async function sendMail(opts: MailOptions): Promise<boolean> {
       connectionTimeout: 8000,
     });
     await transporter.sendMail({
-      from: DEFAULT_FROM,
+      from: cfg.sender,
       to: opts.to,
+      replyTo: opts.replyTo ?? cfg.replyTo,
       subject: opts.subject,
       html: opts.html,
       text: opts.text || stripHtml(opts.html ?? ""),
-      replyTo: opts.replyTo,
     });
     return true;
   } catch (err) {

@@ -236,7 +236,8 @@ export async function testWhmConnection(serverId: string): Promise<WhmResult & {
   if (creds.sandbox) return { success: false, error: "No credentials configured for this server" };
 
   const start = Date.now();
-  const result = await whmCall<{ acctinfo?: unknown[] }>("listaccts", { searchtype: "owner", search: creds.username, want: "user" }, serverId);
+  // No owner filter — count every cPanel account the reseller can see
+  const result = await whmCall<{ acctinfo?: unknown[] }>("listaccts", { want: "user" }, serverId);
   const durationMs = Date.now() - start;
   const accountCount = (result.data?.acctinfo ?? []).length;
 
