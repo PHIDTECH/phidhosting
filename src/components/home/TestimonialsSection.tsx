@@ -1,15 +1,48 @@
 import React from "react";
 import Link from "next/link";
 import { Globe, Server, Mail, Shield } from "lucide-react";
+import { unstable_cache } from "next/cache";
+import { prisma } from "@/lib/prisma";
 
-const stats = [
-  { icon: Globe, value: "27+", label: "Domain extensions", sub: ".co.tz, .com, .net, .africa and more" },
-  { icon: Server, value: "NVMe", label: "SSD infrastructure", sub: "Fast storage on every hosting plan" },
-  { icon: Mail, value: "24/7", label: "Ticket support", sub: "Technical help whenever you need it" },
-  { icon: Shield, value: "99.9%", label: "Uptime commitment", sub: "Across our hosting platform" },
-];
+async function _getStats() {
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const [tldCount, activeHosting, activeEmail, activeDomains, monitorRows] = await Promise.all([
+    prisma.domainExtension.count({ where: { isActive: true } }),
+    prisma.hostingAccount.count({ where: { status: "ACTIVE" } }),
+    prisma.emailService.count({ where: { status: "ACTIVE" } }),
+    prisma.domain.count({ where: { status: "ACTIVE" } }),
+    prisma.serverMonitorRecord.findMany({
+      where: { checkedAt: { gte: thirtyDaysAgo } },
+      select: { status: true },
+    }),
+  ]);
 
-export function TestimonialsSection() {
+  // Real uptime over the last 30 days from server monitor checks
+  let uptime = "99.9%";
+  if (monitorRows.length >= 10) {
+    const up = monitorRows.filter((r) => r.status === "UP" || r.status === "OK").length;
+    uptime = `${((up / monitorRows.length) * 100).toFixed(1)}%`;
+  }
+
+  return {
+    tlds: tldCount > 0 ? `${tldCount}+` : "27+",
+    services: activeHosting + activeEmail + activeDomains,
+    uptime,
+  };
+}
+
+const getStats = unstable_cache(_getStats, ["home-platform-stats"], { revalidate: 3600 });
+
+export async function TestimonialsSection() {
+  const s = await getStats().catch(() => ({ tlds: "27+", services: 0, uptime: "99.9%" }));
+
+  const stats = [
+    { icon: Globe, value: s.tlds, label: "Domain extensions", sub: ".co.tz, .com, .net, .africa and more" },
+    { icon: Server, value: s.services > 0 ? `${s.services}` : "NVMe", label: s.services > 0 ? "Active services running" : "SSD infrastructure", sub: s.services > 0 ? "Hosting, email and domains under management" : "Fast storage on every hosting plan" },
+    { icon: Mail, value: "24/7", label: "Ticket support", sub: "Technical help whenever you need it" },
+    { icon: Shield, value: s.uptime, label: s.uptime === "99.9%" ? "Uptime commitment" : "Uptime (last 30 days)", sub: "Measured across our hosting platform" },
+  ];
+
   return (
     <section className="section bg-[#0d1b2e]">
       <div className="container">

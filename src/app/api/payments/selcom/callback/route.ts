@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyPaymentReceived } from "@/lib/notifications";
+import { sendPaymentReceiptEmail } from "@/lib/mailer";
 import { sendSms } from "@/lib/sms";
 import { provisionOrder } from "@/lib/provisioning";
 import { querySelcomOrder } from "@/lib/selcom";
@@ -148,6 +149,11 @@ export async function POST(req: NextRequest) {
         paidAmount,
         payment.currency
       ).catch(() => {});
+
+      // Email payment receipt to the customer
+      sendPaymentReceiptEmail(payment.invoice.id).catch((e) =>
+        console.error("[Selcom] receipt email failed:", e)
+      );
 
       if (payment.user.phone) {
         const msg = `PHIDHOSTING: Payment of ${payment.currency} ${paidAmount.toFixed(2)} received for invoice ${payment.invoice.invoiceNumber}. Thank you!`;

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 import { validateCoupon } from "@/lib/coupons";
+import { sendInvoiceEmail } from "@/lib/mailer";
 
 const itemSchema = z.object({
   type: z.enum(["HOSTING", "EMAIL", "DOMAIN"]),
@@ -208,6 +209,11 @@ export async function POST(req: NextRequest) {
       },
       select: { id: true, orderNumber: true, invoice: { select: { id: true, invoiceNumber: true } } },
     });
+
+    // Email the itemised invoice to the customer (fire-and-forget — never block checkout)
+    sendInvoiceEmail(order.invoice!.id).catch((e) =>
+      console.error("[Orders] invoice email failed:", e)
+    );
 
     return NextResponse.json({
       success: true,

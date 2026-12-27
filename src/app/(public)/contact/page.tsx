@@ -9,7 +9,7 @@ const contactInfo = [
   { icon: Mail, label: "Email", value: "support@phidhosting.com", href: "mailto:support@phidhosting.com" },
   { icon: Phone, label: "Phone / WhatsApp", value: "+255 744 741 874", href: "tel:+255744741874" },
   { icon: MapPin, label: "Location", value: "Dar es Salaam, Tanzania", href: null },
-  { icon: Clock, label: "Business Hours", value: "Mon–Fri, 8am–6pm EAT", href: null },
+  { icon: Clock, label: "Support Hours", value: "24/7 — every day", href: null },
 ];
 
 export default function ContactPage() {

@@ -31,6 +31,7 @@ const footerLinks = {
       { label: "Acceptable Use", href: "/acceptable-use" },
       { label: "Domain Policy", href: "/domain-policy" },
       { label: "Refund Policy", href: "/refund-policy" },
+      { label: "SLA", href: "/sla" },
     ],
   },
   account: {

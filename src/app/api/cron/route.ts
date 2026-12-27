@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { suspendHostingAccount, processProvisioningJob } from "@/lib/provisioning";
+import { sendInvoiceEmail } from "@/lib/mailer";
 
 const REMINDER_DAYS = [14, 7, 3, 1];
 
@@ -170,6 +171,10 @@ export async function POST(req: NextRequest) {
           link: "/dashboard/invoices",
         },
       });
+
+      sendInvoiceEmail(invoice.id).catch((e) =>
+        console.error("[Cron] invoice email failed:", e)
+      );
 
       results.invoices_created++;
     } catch { results.errors++; }

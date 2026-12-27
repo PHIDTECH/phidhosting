@@ -306,3 +306,107 @@ export async function sendProvisioningFailureEmail(opts: {
 
 /** @deprecated Use sendMail() directly */
 export function getTransporter() { return null; }
+
+/**
+ * Send an itemised invoice to the customer by email.
+ * Loads the invoice + user itself; returns false if the invoice/user is missing.
+ */
+export async function sendInvoiceEmail(invoiceId: string): Promise<boolean> {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { user: { select: { name: true, email: true } }, items: true },
+  });
+  if (!invoice?.user?.email) return false;
+
+  const rows = invoice.items
+    .map(
+      (i) =>
+        `<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb">${i.description}</td>` +
+        `<td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:center">${i.quantity}</td>` +
+        `<td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${invoice.currency} ${Number(i.unitPrice).toLocaleString()}</td>` +
+        `<td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${invoice.currency} ${Number(i.total).toLocaleString()}</td></tr>`
+    )
+    .join("");
+
+  const body = `
+<p>Hi ${invoice.user.name || "there"},</p>
+<p>A new invoice <strong>${invoice.invoiceNumber}</strong> has been issued for your account.</p>
+<table style="width:100%;border-collapse:collapse;font-size:14px;margin:16px 0">
+  <thead>
+    <tr style="background:#f1f5f9;text-align:left">
+      <th style="padding:8px 12px">Description</th>
+      <th style="padding:8px 12px;text-align:center">Qty</th>
+      <th style="padding:8px 12px;text-align:right">Unit</th>
+      <th style="padding:8px 12px;text-align:right">Total</th>
+    </tr>
+  </thead>
+  <tbody>${rows}</tbody>
+</table>
+<div class="info-box">
+  <p><strong>Invoice:</strong> ${invoice.invoiceNumber}</p>
+  ${Number(invoice.discount) > 0 ? `<p><strong>Discount:</strong> -${invoice.currency} ${Number(invoice.discount).toLocaleString()}</p>` : ""}
+  <p><strong>Total Due:</strong> ${invoice.currency} ${Number(invoice.total).toLocaleString()}</p>
+  <p><strong>Due Date:</strong> ${new Date(invoice.dueDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
+</div>
+<a href="https://phidhosting.com/dashboard/invoices" class="btn">View &amp; Pay Invoice</a>
+<p>You can pay via Selcom (mobile money / card) from your dashboard. Once paid, you will receive a payment receipt by email.</p>
+<p>Questions? Contact us at <a href="mailto:support@phidhosting.com">support@phidhosting.com</a>.</p>
+<p>Thank you,<br>The PHIDHOSTING Team</p>
+`;
+  return sendMail({
+    to: invoice.user.email,
+    subject: `Invoice ${invoice.invoiceNumber} — ${invoice.currency} ${Number(invoice.total).toLocaleString()} due`,
+    html: wrapTemplate(`Invoice ${invoice.invoiceNumber}`, body),
+  });
+}
+
+/**
+ * Send a payment receipt to the customer by email.
+ * Shows items, amount paid and resulting status (PAID / PARTIALLY_PAID).
+ */
+export async function sendPaymentReceiptEmail(invoiceId: string): Promise<boolean> {
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: { user: { select: { name: true, email: true } }, items: true },
+  });
+  if (!invoice?.user?.email) return false;
+
+  const fullyPaid = invoice.status === "PAID";
+  const balance = Math.max(0, Number(invoice.total) - Number(invoice.amountPaid));
+
+  const rows = invoice.items
+    .map(
+      (i) =>
+        `<tr><td style="padding:6px 12px;border-bottom:1px solid #e5e7eb">${i.description}</td>` +
+        `<td style="padding:6px 12px;border-bottom:1px solid #e5e7eb;text-align:right">${invoice.currency} ${Number(i.total).toLocaleString()}</td></tr>`
+    )
+    .join("");
+
+  const body = `
+<p>Hi ${invoice.user.name || "there"},</p>
+<p>Thank you — this email confirms your payment for invoice <strong>${invoice.invoiceNumber}</strong>.</p>
+<div class="info-box" style="border-left:4px solid ${fullyPaid ? "#16a34a" : "#d97706"}">
+  <p><strong>Receipt for:</strong> Invoice ${invoice.invoiceNumber}</p>
+  <p><strong>Amount Received:</strong> ${invoice.currency} ${Number(invoice.amountPaid).toLocaleString()}</p>
+  <p><strong>Payment Date:</strong> ${invoice.paidAt ? new Date(invoice.paidAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
+  <p><strong>Status:</strong> ${fullyPaid ? "PAID IN FULL" : `PARTIALLY PAID — balance ${invoice.currency} ${balance.toLocaleString()} remaining`}</p>
+</div>
+<table style="width:100%;border-collapse:collapse;font-size:14px;margin:16px 0">
+  <tbody>${rows}</tbody>
+  <tfoot>
+    <tr style="font-weight:700">
+      <td style="padding:8px 12px">Total</td>
+      <td style="padding:8px 12px;text-align:right">${invoice.currency} ${Number(invoice.total).toLocaleString()}</td>
+    </tr>
+  </tfoot>
+</table>
+<a href="https://phidhosting.com/dashboard/invoices" class="btn">View Invoice</a>
+<p>Keep this email as your payment receipt. If you have any questions, reply to this email or contact <a href="mailto:support@phidhosting.com">support@phidhosting.com</a>.</p>
+<p>Asante sana,<br>The PHIDHOSTING Team</p>
+`;
+  return sendMail({
+    to: invoice.user.email,
+    subject: `Payment receipt — Invoice ${invoice.invoiceNumber} (${invoice.currency} ${Number(invoice.amountPaid).toLocaleString()})`,
+    html: wrapTemplate(`Payment Receipt ${invoice.invoiceNumber}`, body),
+  });
+}

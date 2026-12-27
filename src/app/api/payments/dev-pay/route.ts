@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { provisionOrder } from "@/lib/provisioning";
+import { sendPaymentReceiptEmail } from "@/lib/mailer";
 
 const schema = z.object({ invoiceId: z.string().min(1) });
 
@@ -49,6 +50,10 @@ export async function POST(req: NextRequest) {
         ? [prisma.order.update({ where: { id: invoice.orderId }, data: { status: "PAID" } })]
         : []),
     ]);
+
+    sendPaymentReceiptEmail(invoice.id).catch((e) =>
+      console.error("[Dev pay] receipt email failed:", e)
+    );
 
     if (invoice.orderId) {
       await provisionOrder(invoice.orderId).catch((e) =>

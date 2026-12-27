@@ -45,11 +45,11 @@ const faqs: Record<Lang, { q: string; a: string }[]> = {
     },
     {
       q: "How do I request technical support?",
-      a: "PHIDHOSTING inatoa msaada wa kiufundi saa 24 kwa siku, siku 7 kwa wiki kupitia mfumo wa support tickets — log in to your dashboard and open a ticket anytime. You can also email support@phidhosting.com. Phone and WhatsApp (+255 744 741 874) are answered during business hours.",
+      a: "PHIDHOSTING inatoa msaada wa kiufundi saa 24 kwa siku, siku 7 kwa wiki kupitia mfumo wa support tickets — log in to your dashboard and open a ticket anytime. You can also email support@phidhosting.com or call/WhatsApp +255 744 741 874 — our team answers 24/7.",
     },
     {
       q: "How do I contact PHIDHOSTING on WhatsApp?",
-      a: "Click the green WhatsApp button at the bottom-right of any page, or open wa.me/255744741874 — it opens a chat with our team directly. WhatsApp messages are answered during business hours; for urgent technical issues at night, please open a support ticket instead.",
+      a: "Click the green WhatsApp button at the bottom-right of any page, or open wa.me/255744741874 — it opens a chat with our team directly. WhatsApp is answered 24/7.",
     },
     {
       q: "How do cancellations and refunds work?",

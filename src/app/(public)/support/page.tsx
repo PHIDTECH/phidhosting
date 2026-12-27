@@ -34,7 +34,7 @@ const channels = [
   {
     icon: Phone,
     title: "Phone & WhatsApp",
-    desc: "Call or WhatsApp +255 744 741 874 during business hours (Mon–Fri 8am–6pm EAT).",
+    desc: "Call or WhatsApp +255 744 741 874 — our team is available 24/7.",
     action: "Call or WhatsApp",
     href: "https://wa.me/255744741874",
     color: "bg-purple-50 text-purple-600",
@@ -135,8 +135,8 @@ export default function SupportPage() {
               },
               {
                 label: "Phone & WhatsApp",
-                value: "Mon–Fri, 8am–6pm EAT",
-                sub: "Call or message +255 744 741 874 during office hours.",
+                value: "24/7",
+                sub: "Call or message +255 744 741 874 any time, any day.",
               },
               {
                 label: "Email Enquiries",

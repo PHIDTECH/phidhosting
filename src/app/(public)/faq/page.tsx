@@ -63,7 +63,7 @@ export default function FAQPage() {
             Still have questions?
           </h2>
           <p className="text-brand-200 mb-8">
-            Our support team is available Monday to Friday, 8am–6pm EAT.
+            Our support team is available 24/7 — every day of the week.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link href="/support">
