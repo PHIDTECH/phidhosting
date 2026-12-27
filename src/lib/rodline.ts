@@ -124,7 +124,7 @@ async function api<T = Record<string, unknown>>(
     return { ok: true, status: res.status, data, raw: data };
   } catch (err) {
     console.error(`[RodLine] ${method} ${path} network error:`, err);
-    return { ok: false, status: 0, reason: "RodLine network error" };
+    return { ok: false, status: 0, reason: `RodLine network error: ${err instanceof Error ? err.message : "unknown"}` };
   }
 }
 
