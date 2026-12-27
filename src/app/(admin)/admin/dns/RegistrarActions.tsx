@@ -98,7 +98,7 @@ export function RegistrarActions({ slug }: { slug: string }) {
           <strong>Not in local DB:</strong> {unmatched.slice(0, 10).join(", ")}{unmatched.length > 10 ? ` +${unmatched.length - 10} more` : ""}
         </div>
       )}
-      {slug === "spaceship" && (
+      {(slug === "spaceship" || slug === "rodline") && (
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <input

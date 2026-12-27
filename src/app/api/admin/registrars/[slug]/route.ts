@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { testSpaceshipConnection, listSpaceshipDomains, getSpaceshipTransferInfo } from "@/lib/spaceship";
-import { getRodlineAccount, listRodlineDomains } from "@/lib/rodline";
+import { getRodlineAccount, listRodlineDomains, getRodlineDomain } from "@/lib/rodline";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
 
@@ -151,15 +151,19 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   }
 
   if (action === "transferStatus") {
-    if (slug !== "spaceship") {
-      return NextResponse.json({ error: `Transfer status not supported for registrar "${slug}"` }, { status: 400 });
-    }
     if (!domain) return NextResponse.json({ error: "Domain is required" }, { status: 400 });
-    const r = await getSpaceshipTransferInfo(domain.trim().toLowerCase());
-    if (!r.success) {
-      return NextResponse.json({ success: false, error: r.error ?? "Transfer lookup failed" }, { status: 502 });
+    const d = domain.trim().toLowerCase();
+    if (slug === "spaceship") {
+      const r = await getSpaceshipTransferInfo(d);
+      if (!r.success) return NextResponse.json({ success: false, error: r.error ?? "Transfer lookup failed" }, { status: 502 });
+      return NextResponse.json({ success: true, domain: d, transfer: r.transfer });
     }
-    return NextResponse.json({ success: true, domain: domain.trim().toLowerCase(), transfer: r.transfer });
+    if (slug === "rodline") {
+      const r = await getRodlineDomain(d);
+      if (!r.success) return NextResponse.json({ success: false, error: r.error ?? "Domain lookup failed" }, { status: 502 });
+      return NextResponse.json({ success: true, domain: d, transfer: r.domain });
+    }
+    return NextResponse.json({ error: `Transfer status not supported for registrar "${slug}"` }, { status: 400 });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

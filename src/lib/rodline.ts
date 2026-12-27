@@ -273,3 +273,75 @@ export async function listRodlineDomains(): Promise<RodlineResult & { domains?: 
   const list = Array.isArray(r.data) ? r.data : (r.data as { domains?: RodlineDomainItem[] })?.domains ?? [];
   return { success: true, domains: list, raw: r.raw };
 }
+
+// ─── Extended endpoints (per Rodline WHMCS module spec) ───────────────────────
+
+/** GET /domains/{domain} → domain detail incl. status, expiry_date, transfer state */
+export async function getRodlineDomain(domain: string): Promise<RodlineResult & { domain?: Record<string, unknown> }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: false, error: "No API key configured" };
+  const r = await api<{ domain?: Record<string, unknown> }>("GET", `/domains/${encodeURIComponent(domain)}`);
+  if (!r.ok) return { success: false, error: r.reason, raw: r.raw };
+  return { success: true, domain: r.data?.domain, raw: r.raw };
+}
+
+/** POST /transfers — inbound transfer with EPP code (idempotent) */
+export async function transferRodlineDomain(
+  domain: string,
+  eppCode: string,
+  contact?: RodlineContactInput,
+  idempotencyKey?: string
+): Promise<RodlineResult> {
+  const { sandbox } = await getCreds();
+  if (sandbox) { console.info(`[RodLine DEV] transfer ${domain}`); return { success: true }; }
+  const r = await api("POST", "/transfers", { domain, epp_code: eppCode, ...(contact ? { contact } : {}) }, idempotencyKey);
+  return r.ok ? { success: true, raw: r.raw } : { success: false, error: r.reason, raw: r.raw };
+}
+
+/** GET /domains/{domain}/nameservers */
+export async function getRodlineNameservers(domain: string): Promise<RodlineResult & { nameservers?: string[] }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, nameservers: ["ns1.phidhosting.com", "ns2.phidhosting.com"] };
+  const r = await api<{ nameservers?: string[] }>("GET", `/domains/${encodeURIComponent(domain)}/nameservers`);
+  return r.ok ? { success: true, nameservers: r.data?.nameservers ?? [] } : { success: false, error: r.reason };
+}
+
+/** PUT /domains/{domain}/nameservers — requires ≥2 */
+export async function saveRodlineNameservers(domain: string, nameservers: string[]): Promise<RodlineResult> {
+  const { sandbox } = await getCreds();
+  if (sandbox) { console.info(`[RodLine DEV] set ns ${domain} → ${nameservers.join(",")}`); return { success: true }; }
+  if (nameservers.length < 2) return { success: false, error: "At least two nameservers are required." };
+  const r = await api("PUT", `/domains/${encodeURIComponent(domain)}/nameservers`, { nameservers });
+  return r.ok ? { success: true, raw: r.raw } : { success: false, error: r.reason, raw: r.raw };
+}
+
+/** GET /domains/{domain}/epp — returns code only if delivery is "displayed" */
+export async function getRodlineEpp(domain: string): Promise<RodlineResult & { eppCode?: string; delivery?: string }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, eppCode: "sandbox-epp", delivery: "displayed" };
+  const r = await api<{ epp_code?: string; delivery?: string }>("GET", `/domains/${encodeURIComponent(domain)}/epp`);
+  return r.ok ? { success: true, eppCode: r.data?.epp_code, delivery: r.data?.delivery } : { success: false, error: r.reason };
+}
+
+/** GET /prices — all TLD wholesale prices for the pricing sync tool */
+export async function getRodlinePrices(): Promise<RodlineResult & {
+  prices?: { tld: string; register: number; renew: number; transfer?: number }[];
+  currency?: string;
+}> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, prices: [], currency: "USD" };
+  const r = await api<{ prices?: { tld: string; register: number; renew: number; transfer?: number }[]; currency?: string }>("GET", "/prices");
+  return r.ok ? { success: true, prices: r.data?.prices ?? [], currency: r.data?.currency } : { success: false, error: r.reason };
+}
+
+/** GET /domains/check?domains[]=… — batch availability (up to 30 per call) */
+export async function checkRodlineDomains(domains: string[]): Promise<RodlineResult & {
+  results?: { domain: string; available?: boolean; registrable?: boolean }[];
+}> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, results: domains.map((d) => ({ domain: d, available: true, registrable: true })) };
+  const query = new URLSearchParams();
+  for (const d of domains) query.append("domains[]", d);
+  const r = await api<{ results?: { domain: string; available?: boolean; registrable?: boolean }[] }>("GET", `/domains/check?${query}`);
+  return r.ok ? { success: true, results: r.data?.results ?? [] } : { success: false, error: r.reason };
+}
