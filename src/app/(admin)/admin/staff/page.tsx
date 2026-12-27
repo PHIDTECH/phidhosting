@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Shield } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { AddStaffForm } from "./AddStaffForm";
+import { StaffActions } from "./StaffActions";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -96,6 +97,7 @@ export default async function AdminStaffPage() {
                     <th>Assigned Tickets</th>
                     <th>Extra Permissions</th>
                     <th>Added</th>
+                    {session.user.role === "SUPER_ADMIN" && <th></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -114,6 +116,22 @@ export default async function AdminStaffPage() {
                           : u.staffPermissions.slice(0, 3).map(p => p.permission).join(", ") + (u.staffPermissions.length > 3 ? ` +${u.staffPermissions.length - 3}` : "")}
                       </td>
                       <td className="text-xs">{format(new Date(u.createdAt), "dd MMM yyyy")}</td>
+                      {session.user.role === "SUPER_ADMIN" && (
+                        <td>
+                          <StaffActions
+                            isSelf={u.id === session.user.id}
+                            user={{
+                              id: u.id,
+                              name: u.name,
+                              email: u.email,
+                              phone: u.phone,
+                              role: u.role,
+                              status: u.status,
+                              permissions: u.staffPermissions.map((p) => p.permission),
+                            }}
+                          />
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
