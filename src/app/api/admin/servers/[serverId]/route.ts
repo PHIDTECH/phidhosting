@@ -63,6 +63,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       return NextResponse.json({ success: false, error: result.error ?? "Sync failed" }, { status: 502 });
     }
     const parts = [`${result.matchedServices} domain${result.matchedServices !== 1 ? "s" : ""} matched`, `${result.mailboxesSynced} mailboxes synced`];
+    if (result.servicesCreated) parts.push(`${result.servicesCreated} service${result.servicesCreated !== 1 ? "s" : ""} created`);
     if (result.unmatchedDomains.length) parts.push(`${result.unmatchedDomains.length} unmatched`);
     return NextResponse.json({
       success: true,

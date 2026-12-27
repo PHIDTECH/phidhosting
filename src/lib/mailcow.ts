@@ -51,9 +51,12 @@ export interface MailcowAlias {
 export interface MailcowDomain {
   domain_name: string;
   active: number;
-  mboxes_total: number;
-  mboxes_left: number;
-  bytes_total: number;
+  mboxes_total?: number;
+  mboxes_in_domain?: number;
+  mboxes_left?: number;
+  aliases_in_domain?: number;
+  quota_used_in_domain?: number;
+  bytes_total?: number;
 }
 
 async function getConfig(serverId?: string) {
@@ -369,7 +372,7 @@ export async function testMailcowConnection(serverId?: string): Promise<MailcowR
   return {
     success: true,
     domainCount: domains.length,
-    mailboxCount: domains.reduce((n, d) => n + (d.mboxes_total ?? 0), 0),
+    mailboxCount: domains.reduce((n, d) => n + (d.mboxes_in_domain ?? d.mboxes_total ?? 0), 0),
   };
 }
 
@@ -378,6 +381,7 @@ export interface MailcowSyncResult {
   error?: string;
   domains: number;
   matchedServices: number;
+  servicesCreated: number;
   unmatchedDomains: string[];
   mailboxesSynced: number;
 }
@@ -388,7 +392,7 @@ export interface MailcowSyncResult {
  * (preferring one on this server); mailboxes are upserted by full email.
  */
 export async function syncMailcowServer(serverId: string): Promise<MailcowSyncResult> {
-  const out: MailcowSyncResult = { success: false, domains: 0, matchedServices: 0, unmatchedDomains: [], mailboxesSynced: 0 };
+  const out: MailcowSyncResult = { success: false, domains: 0, matchedServices: 0, servicesCreated: 0, unmatchedDomains: [], mailboxesSynced: 0 };
 
   const list = await listMailcowDomains(serverId);
   if (!list.success) { out.error = list.error ?? "Failed to list Mailcow domains"; return out; }
@@ -396,16 +400,43 @@ export async function syncMailcowServer(serverId: string): Promise<MailcowSyncRe
   const domains = list.domains ?? [];
   out.domains = domains.length;
 
+  const fallbackPackage = await prisma.emailPackage.findFirst({ where: { isActive: true }, select: { id: true } });
+
   for (const d of domains) {
     const domainName = d.domain_name;
     if (!domainName) continue;
 
-    const service = await prisma.emailService.findFirst({
+    let service = await prisma.emailService.findFirst({
       where: { domain: domainName },
       select: { id: true, mailServerId: true },
     });
-    if (!service) { out.unmatchedDomains.push(domainName); continue; }
-    out.matchedServices++;
+
+    if (!service) {
+      // Resolve owner via matching hosting account or domain record
+      const owner =
+        (await prisma.hostingAccount.findFirst({ where: { domain: domainName }, select: { userId: true } })) ??
+        (await prisma.domain.findFirst({ where: { domainName }, select: { userId: true } }));
+
+      if (owner && fallbackPackage) {
+        service = await prisma.emailService.create({
+          data: {
+            userId: owner.userId,
+            packageId: fallbackPackage.id,
+            mailServerId: serverId,
+            domain: domainName,
+            status: "ACTIVE",
+            billingPeriod: "MONTHLY",
+          },
+          select: { id: true, mailServerId: true },
+        });
+        out.servicesCreated++;
+      } else {
+        out.unmatchedDomains.push(domainName);
+        continue;
+      }
+    } else {
+      out.matchedServices++;
+    }
 
     // Point the service at this server if it was unassigned
     if (!service.mailServerId) {
