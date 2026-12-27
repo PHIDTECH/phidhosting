@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { testSpaceshipConnection, listSpaceshipDomains } from "@/lib/spaceship";
+import { testSpaceshipConnection, listSpaceshipDomains, getSpaceshipTransferInfo } from "@/lib/spaceship";
 import { getRodlineAccount, listRodlineDomains } from "@/lib/rodline";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   if (!ALLOWED.includes(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const { slug } = await ctx.params;
-  const { action } = (await req.json()) as { action?: string };
+  const { action, domain } = (await req.json()) as { action?: string; domain?: string };
 
   const registrar = await prisma.registrar.findUnique({ where: { slug } });
   if (!registrar) return NextResponse.json({ error: "Registrar not found" }, { status: 404 });
@@ -148,6 +148,18 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       message: `Synced ${remote.domains.length} registrar domain${remote.domains.length !== 1 ? "s" : ""}: ${parts.join(", ")}`,
       details: { total: remote.domains.length, matched, imported, unmatched },
     });
+  }
+
+  if (action === "transferStatus") {
+    if (slug !== "spaceship") {
+      return NextResponse.json({ error: `Transfer status not supported for registrar "${slug}"` }, { status: 400 });
+    }
+    if (!domain) return NextResponse.json({ error: "Domain is required" }, { status: 400 });
+    const r = await getSpaceshipTransferInfo(domain.trim().toLowerCase());
+    if (!r.success) {
+      return NextResponse.json({ success: false, error: r.error ?? "Transfer lookup failed" }, { status: 502 });
+    }
+    return NextResponse.json({ success: true, domain: domain.trim().toLowerCase(), transfer: r.transfer });
   }
 
   return NextResponse.json({ error: "Unknown action" }, { status: 400 });

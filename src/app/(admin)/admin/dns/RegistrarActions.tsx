@@ -35,6 +35,35 @@ export function RegistrarActions({ slug }: { slug: string }) {
   };
 
   const busy = state === "testing" || state === "syncing";
+  const [transferDomain, setTransferDomain] = useState("");
+  const [transferLoading, setTransferLoading] = useState(false);
+  const [transferResult, setTransferResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const checkTransfer = async () => {
+    if (!transferDomain.trim()) return;
+    setTransferLoading(true);
+    setTransferResult(null);
+    try {
+      const r = await fetch(`/api/admin/registrars/${slug}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "transferStatus", domain: transferDomain.trim() }),
+      });
+      const d = await r.json() as { success?: boolean; error?: string; transfer?: Record<string, unknown> };
+      if (r.ok && d.success && d.transfer) {
+        const t = d.transfer;
+        const parts = Object.entries(t)
+          .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object")
+          .map(([k, v]) => `${k}: ${String(v)}`);
+        setTransferResult({ ok: true, text: parts.join("  ·  ") || "No transfer details returned" });
+      } else {
+        setTransferResult({ ok: false, text: d.error ?? "Lookup failed" });
+      }
+    } catch {
+      setTransferResult({ ok: false, text: "Network error" });
+    }
+    setTransferLoading(false);
+  };
 
   return (
     <div className="w-full space-y-1.5">
@@ -67,6 +96,35 @@ export function RegistrarActions({ slug }: { slug: string }) {
       {unmatched.length > 0 && (
         <div className="rounded bg-amber-50 border border-amber-200 px-2 py-1.5 text-xs text-amber-800">
           <strong>Not in local DB:</strong> {unmatched.slice(0, 10).join(", ")}{unmatched.length > 10 ? ` +${unmatched.length - 10} more` : ""}
+        </div>
+      )}
+      {slug === "spaceship" && (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={transferDomain}
+              onChange={(e) => setTransferDomain(e.target.value)}
+              placeholder="Check transfer status (domain)"
+              className="input flex-1 !py-1 text-xs"
+              onKeyDown={(e) => e.key === "Enter" && checkTransfer()}
+            />
+            <button
+              onClick={checkTransfer}
+              disabled={transferLoading || !transferDomain.trim()}
+              className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+            >
+              {transferLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Check Transfer
+            </button>
+          </div>
+          {transferResult && (
+            <div className={`rounded px-2 py-1.5 text-xs ${
+              transferResult.ok ? "bg-blue-50 text-blue-800 border border-blue-200" : "bg-red-50 text-red-700 border border-red-200"
+            }`}>
+              {transferResult.text}
+            </div>
+          )}
         </div>
       )}
     </div>

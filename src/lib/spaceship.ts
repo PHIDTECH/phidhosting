@@ -236,3 +236,17 @@ export async function testSpaceshipConnection(): Promise<SpaceshipResult & { dom
   if (!r.success) return { success: false, error: r.error, raw: r.raw };
   return { success: true, domainCount: r.total ?? r.domains?.length ?? 0 };
 }
+
+/** GET /v1/domains/{domain}/transfer → transfer details (status, direction, dates) */
+export async function getSpaceshipTransferInfo(
+  domain: string
+): Promise<SpaceshipResult & { transfer?: Record<string, unknown> }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: false, error: "No credentials configured (set API key + secret)" };
+
+  const r = await api<Record<string, unknown>>(
+    "GET", `/domains/${encodeURIComponent(domain)}/transfer`
+  );
+  if (!r.ok) return { success: false, error: r.reason, raw: r.raw };
+  return { success: true, transfer: r.data, raw: r.raw };
+}
