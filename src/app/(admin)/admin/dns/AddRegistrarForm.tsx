@@ -79,7 +79,7 @@ export function AddRegistrarForm({ existing }: { existing?: RegistrarInit }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          apiKey: newApiKey || form.apiKey,
+          apiKey: newApiKey,             // blank = keep stored; form.apiKey is masked
           apiSecret: newApiSecret,       // blank = keep stored; non-blank = replace
         }),
       });
@@ -140,7 +140,7 @@ export function AddRegistrarForm({ existing }: { existing?: RegistrarInit }) {
                 <option value="registry">Registry direct</option>
               </select>
             </div>
-            <Input label="API endpoint" placeholder="https://spaceship.dev/api/v1"
+            <Input label="API endpoint" placeholder={form.slug === "rodline" ? "https://rodlinehost.com/api/reseller/v1" : "https://spaceship.dev/api/v1"}
               value={form.apiEndpoint}
               onChange={(e) => setForm((p) => ({ ...p, apiEndpoint: e.target.value }))} />
           </div>
@@ -246,7 +246,7 @@ export function EditRegistrarButton({ registrar }: { registrar: RegistrarInit })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          apiKey: newApiKey || registrar.apiKey,
+          apiKey: newApiKey,             // blank = keep stored; registrar.apiKey is masked
           apiSecret: newApiSecret,
         }),
       });
@@ -277,7 +277,7 @@ export function EditRegistrarButton({ registrar }: { registrar: RegistrarInit })
         {ok && <div className="mb-3 rounded bg-green-50 border border-green-200 p-2 text-xs text-green-700">{ok}</div>}
         <form onSubmit={handleSubmit} className="space-y-3">
           <Input label="Registrar name" value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} required />
-          <Input label="API endpoint" placeholder="https://spaceship.dev/api/v1" value={form.apiEndpoint}
+          <Input label="API endpoint" placeholder={registrar.slug === "rodline" ? "https://rodlinehost.com/api/reseller/v1" : "https://spaceship.dev/api/v1"} value={form.apiEndpoint}
             onChange={(e) => setForm((p) => ({ ...p, apiEndpoint: e.target.value }))} />
           <div className="rounded border border-slate-200 bg-slate-50 p-3 space-y-2">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">API Credentials</p>
