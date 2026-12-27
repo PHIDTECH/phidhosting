@@ -13,6 +13,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { encryptSecret } from "@/lib/crypto";
 import { testWhmConnection, syncWhmAccounts } from "@/lib/whm";
+import { testMailcowConnection, syncMailcowServer } from "@/lib/mailcow";
 
 const ALLOWED = ["SUPER_ADMIN", "ADMIN", "HOSTING_MANAGER"];
 
@@ -45,6 +46,27 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     return NextResponse.json({
       success: true,
       message: `Synced ${result.total} WHM account${result.total !== 1 ? "s" : ""}: ${parts.join(", ")}`,
+      details: result,
+    });
+  }
+
+  if (action === "testMailcow") {
+    const result = await testMailcowConnection(serverId);
+    return result.success
+      ? NextResponse.json({ success: true, message: `Connected — ${result.domainCount ?? 0} domain${result.domainCount !== 1 ? "s" : ""}, ${result.mailboxCount ?? 0} mailboxes` })
+      : NextResponse.json({ success: false, error: result.error ?? "Connection failed" }, { status: 502 });
+  }
+
+  if (action === "syncMailcow") {
+    const result = await syncMailcowServer(serverId);
+    if (!result.success) {
+      return NextResponse.json({ success: false, error: result.error ?? "Sync failed" }, { status: 502 });
+    }
+    const parts = [`${result.matchedServices} domain${result.matchedServices !== 1 ? "s" : ""} matched`, `${result.mailboxesSynced} mailboxes synced`];
+    if (result.unmatchedDomains.length) parts.push(`${result.unmatchedDomains.length} unmatched`);
+    return NextResponse.json({
+      success: true,
+      message: `Synced ${result.domains} Mailcow domain${result.domains !== 1 ? "s" : ""}: ${parts.join(", ")}`,
       details: result,
     });
   }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Database, Globe, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddRegistrarForm, EditRegistrarButton } from "./AddRegistrarForm";
+import { RegistrarActions } from "./RegistrarActions";
 import { maskSecret } from "@/lib/crypto";
 import { format } from "date-fns";
 import type { Metadata } from "next";
@@ -102,7 +103,8 @@ export default async function AdminDnsPage({
                       <p className="text-xs text-slate-400">secret: •••••••• stored</p>
                     )}
                     {["SUPER_ADMIN", "ADMIN"].includes(session.user.role) && (
-                      <div className="pt-1 border-t border-slate-100">
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <RegistrarActions slug={r.slug} />
                         <EditRegistrarButton registrar={{
                           name: r.name,
                           slug: r.slug,

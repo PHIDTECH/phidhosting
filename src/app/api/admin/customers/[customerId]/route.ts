@@ -7,6 +7,7 @@
  *   NOT touched — terminate those separately first if needed.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -32,7 +33,7 @@ export async function DELETE(req: NextRequest, ctx: Ctx) {
   }
 
   try {
-    await prisma.$transaction(async (tx) => {
+    await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       // FK targets that don't cascade — collect ids first
       const hostingIds = (await tx.hostingAccount.findMany({ where: { userId: customerId }, select: { id: true } })).map((a) => a.id);
       const emailIds = (await tx.emailService.findMany({ where: { userId: customerId }, select: { id: true } })).map((e) => e.id);

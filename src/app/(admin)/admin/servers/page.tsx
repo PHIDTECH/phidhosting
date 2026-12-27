@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AddServerForm } from "./AddServerForm";
 import { TestConnectionButton } from "./TestConnectionButton";
 import { EditServerButton } from "./EditServerButton";
+import { MailcowActions } from "./MailcowActions";
 import { format } from "date-fns";
 import type { Metadata } from "next";
 
@@ -116,6 +117,7 @@ export default async function AdminServersPage() {
                   <Row label="Email Services" value={`${s._count.emailServices} services`} />
                   <div className="pt-2 border-t border-slate-100 flex items-center gap-3 flex-wrap">
                     <EditServerButton server={{ id: s.id, kind: "mail", name: s.name, hostname: s.hostname, apiUrl: s.apiUrl, status: s.status, isSandbox: s.isSandbox, notes: s.notes }} />
+                    <MailcowActions serverId={s.id} />
                     {s.apiUrl && (
                       <a
                         href={`https://${s.hostname}`}

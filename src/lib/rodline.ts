@@ -248,3 +248,27 @@ export async function getRodlineAccount(): Promise<RodlineResult & { balance?: n
   if (!r.ok) return { success: false, error: r.reason };
   return { success: true, balance: r.data?.balance, currency: r.data?.currency, status: r.data?.status };
 }
+
+// ─── Domain list & connection test ────────────────────────────────────────────
+
+export interface RodlineDomainItem {
+  domain?: string;
+  name?: string;
+  status?: string;
+  expiry_date?: string;
+  expires_at?: string;
+  expiry?: string;
+  registration_date?: string;
+}
+
+/** GET /domains → reseller's domain list */
+export async function listRodlineDomains(): Promise<RodlineResult & { domains?: RodlineDomainItem[] }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, sandbox: true, domains: [] } as RodlineResult & { sandbox: boolean; domains: RodlineDomainItem[] };
+
+  const r = await api<{ domains?: RodlineDomainItem[] } | RodlineDomainItem[]>("GET", "/domains");
+  if (!r.ok) return { success: false, error: r.reason, raw: r.raw };
+
+  const list = Array.isArray(r.data) ? r.data : (r.data as { domains?: RodlineDomainItem[] })?.domains ?? [];
+  return { success: true, domains: list, raw: r.raw };
+}

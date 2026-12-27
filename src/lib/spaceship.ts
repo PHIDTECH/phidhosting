@@ -198,3 +198,40 @@ export async function getAsyncOperation(
   if (!r.ok) return { success: false, error: r.reason, raw: r.raw };
   return { success: true, status: r.data?.status, details: r.data?.details, raw: r.raw };
 }
+
+// ─── Connection test & domain sync ────────────────────────────────────────────
+
+export interface SpaceshipDomainItem {
+  name?: string;
+  unicodeName?: string;
+  isPremium?: boolean;
+  autoRenew?: boolean;
+  registrationDate?: string;
+  expirationDate?: string;
+  lifecycleStatus?: string;
+  status?: string;
+}
+
+/** GET /v1/domains?take&skip → paginated domain list */
+export async function listSpaceshipDomains(
+  take = 100,
+  skip = 0
+): Promise<SpaceshipResult & { domains?: SpaceshipDomainItem[]; total?: number }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: true, sandbox: true, domains: [], total: 0 };
+
+  const r = await api<{ items?: SpaceshipDomainItem[]; total?: number }>(
+    "GET", `/domains?take=${take}&skip=${skip}`
+  );
+  if (!r.ok) return { success: false, error: r.reason, raw: r.raw };
+  return { success: true, domains: r.data?.items ?? [], total: r.data?.total ?? r.data?.items?.length ?? 0, raw: r.raw };
+}
+
+/** Connectivity probe — a single-domain page is enough to validate credentials. */
+export async function testSpaceshipConnection(): Promise<SpaceshipResult & { domainCount?: number }> {
+  const { sandbox } = await getCreds();
+  if (sandbox) return { success: false, error: "No credentials configured (set API key + secret)" };
+  const r = await listSpaceshipDomains(1, 0);
+  if (!r.success) return { success: false, error: r.error, raw: r.raw };
+  return { success: true, domainCount: r.total ?? r.domains?.length ?? 0 };
+}
