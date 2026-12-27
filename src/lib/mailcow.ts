@@ -126,7 +126,8 @@ async function mailcowCall<T = unknown>(
       : { ok: false, error: `Mailcow HTTP ${res.status}`, raw: data };
   } catch (err) {
     console.error(`[Mailcow] ${path} network error:`, err);
-    return { ok: false, error: `Mailcow network error: ${err instanceof Error ? err.message : "unknown"}` };
+    const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
+    return { ok: false, error: `Mailcow network error: ${err instanceof Error ? err.message : "unknown"}${cause}` };
   }
 }
 

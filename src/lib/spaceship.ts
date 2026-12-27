@@ -109,7 +109,8 @@ async function api<T = Record<string, unknown>>(
     return { ok: true, status: res.status, data, headers: res.headers, raw: data };
   } catch (err) {
     console.error(`[Spaceship] ${method} ${path} network error:`, err);
-    return { ok: false, status: 0, headers: new Headers(), reason: `Spaceship network error: ${err instanceof Error ? err.message : "unknown"}` };
+    const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
+    return { ok: false, status: 0, headers: new Headers(), reason: `Spaceship network error: ${err instanceof Error ? err.message : "unknown"}${cause}` };
   }
 }
 
