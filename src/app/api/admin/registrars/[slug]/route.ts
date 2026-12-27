@@ -91,36 +91,62 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!remote.ok) return NextResponse.json({ success: false, error: remote.error ?? "Failed to list domains" }, { status: 502 });
 
     let matched = 0;
+    let imported = 0;
     const unmatched: string[] = [];
     const now = Date.now();
 
     for (const rd of remote.domains) {
+      const status = rd.expiresAt && rd.expiresAt.getTime() < now ? "EXPIRED" : "ACTIVE";
+
       const local = await prisma.domain.findFirst({ where: { domainName: rd.name }, select: { id: true } });
-      if (!local) { unmatched.push(rd.name); continue; }
-      await prisma.domain.update({
-        where: { id: local.id },
+      if (local) {
+        await prisma.domain.update({
+          where: { id: local.id },
+          data: {
+            registrarId: registrar.id,
+            ...(rd.registeredAt ? { registrationDate: rd.registeredAt } : {}),
+            ...(rd.expiresAt ? { expiryDate: rd.expiresAt, status } : {}),
+          },
+        });
+        matched++;
+        continue;
+      }
+
+      // Not in DB — resolve an owner via the matching hosting account or email service
+      const owner =
+        (await prisma.hostingAccount.findFirst({ where: { domain: rd.name }, select: { user: { select: { id: true, email: true } } } })) ??
+        (await prisma.emailService.findFirst({ where: { domain: rd.name }, select: { user: { select: { id: true, email: true } } } }));
+
+      if (!owner) { unmatched.push(rd.name); continue; }
+
+      await prisma.domain.create({
         data: {
+          userId: owner.user.id,
+          domainName: rd.name,
+          tld: rd.name.split(".").slice(1).join("."),
           registrarId: registrar.id,
-          ...(rd.registeredAt ? { registrationDate: rd.registeredAt } : {}),
-          ...(rd.expiresAt ? { expiryDate: rd.expiresAt, status: rd.expiresAt.getTime() < now ? "EXPIRED" : "ACTIVE" } : {}),
+          status,
+          registrationDate: rd.registeredAt ?? null,
+          expiryDate: rd.expiresAt ?? null,
+          registrantEmail: owner.user.email,
         },
       });
-      matched++;
+      imported++;
     }
 
     await prisma.auditLog.create({
       data: {
         userId: session.user.id, action: "registrar.sync", resource: "Registrar", resourceId: registrar.id,
-        details: `Synced ${remote.domains.length} domains from ${slug}: ${matched} matched, ${unmatched.length} unmatched`,
+        details: `Synced ${remote.domains.length} domains from ${slug}: ${matched} updated, ${imported} imported, ${unmatched.length} unmatched`,
       },
     });
 
-    const parts = [`${matched} matched/updated`];
-    if (unmatched.length) parts.push(`${unmatched.length} not in local DB`);
+    const parts = [`${matched} updated`, `${imported} imported`];
+    if (unmatched.length) parts.push(`${unmatched.length} unlinked`);
     return NextResponse.json({
       success: true,
       message: `Synced ${remote.domains.length} registrar domain${remote.domains.length !== 1 ? "s" : ""}: ${parts.join(", ")}`,
-      details: { total: remote.domains.length, matched, unmatched },
+      details: { total: remote.domains.length, matched, imported, unmatched },
     });
   }
 
