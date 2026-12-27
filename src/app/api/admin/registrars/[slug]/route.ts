@@ -51,7 +51,16 @@ async function fetchRemoteDomains(slug: string): Promise<{ ok: boolean; error?: 
     const all: RemoteDomain[] = [];
     for (const d of r.domains ?? []) {
       const name = (d.domain ?? d.name ?? "").toLowerCase();
-      if (name) all.push({ name, registeredAt: parseDate(d.registration_date), expiresAt: parseDate(d.expiry_date ?? d.expires_at ?? d.expiry) });
+      if (!name) continue;
+      // The list payload's fields are unreliable (it reported the expiry under
+      // registration_date) — GET /domains/{domain} is authoritative per the module spec.
+      const detail = await getRodlineDomain(name);
+      const dd = (detail.domain ?? {}) as { expiry_date?: string; registration_date?: string; created_at?: string };
+      all.push({
+        name,
+        expiresAt: parseDate(dd.expiry_date ?? d.expiry_date ?? d.expires_at ?? d.expiry),
+        registeredAt: parseDate(dd.registration_date ?? dd.created_at),
+      });
     }
     return { ok: true, domains: all };
   }
