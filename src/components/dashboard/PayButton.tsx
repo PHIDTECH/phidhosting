@@ -1,29 +1,44 @@
 "use client";
 import React, { useState } from "react";
-import { CreditCard, Loader2, AlertCircle } from "lucide-react";
+import { CreditCard, Loader2, AlertCircle, Phone } from "lucide-react";
 
 interface Props {
   invoiceId: string;
   label?: string;
+  /** Whether the user already has a phone number stored on their profile */
+  hasPhone?: boolean;
 }
 
-export function PayButton({ invoiceId, label = "Pay now" }: Props) {
+export function PayButton({ invoiceId, label = "Pay now", hasPhone = true }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [phone, setPhone] = useState("");
+  const [showPhone, setShowPhone] = useState(!hasPhone);
 
   const handlePay = async () => {
+    // If we're asking for a phone, validate it first
+    if (showPhone) {
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length < 9) {
+        setError("Enter a valid phone number (e.g. 0712 345 678).");
+        return;
+      }
+    }
+
     setLoading(true);
     setError("");
     try {
+      const body: Record<string, string> = { invoiceId };
+      if (showPhone && phone.trim()) body.buyerPhone = phone.trim();
+
       const res = await fetch("/api/payments/selcom/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invoiceId }),
+        body: JSON.stringify(body),
       });
       const data = await res.json() as { paymentUrl?: string; error?: string; success?: boolean };
 
       if (res.ok && data.paymentUrl) {
-        // Redirect to Selcom checkout page
         window.location.href = data.paymentUrl;
         return;
       }
@@ -47,10 +62,14 @@ export function PayButton({ invoiceId, label = "Pay now" }: Props) {
         }
       }
 
-      setError(
-        data.error ||
-          "Payment gateway is not available. Please contact support or try again later."
-      );
+      // If we get a "phone missing" error and no prompt was shown, reveal the phone box
+      const errMsg: string = data.error ?? "Payment gateway is not available. Please contact support or try again later.";
+      if (!showPhone && errMsg.toLowerCase().includes("phone")) {
+        setShowPhone(true);
+        setError("Please enter your phone number to continue.");
+      } else {
+        setError(errMsg);
+      }
     } catch {
       setError("Network error. Please check your connection and try again.");
     } finally {
@@ -60,6 +79,18 @@ export function PayButton({ invoiceId, label = "Pay now" }: Props) {
 
   return (
     <div className="flex flex-col items-end gap-1.5">
+      {showPhone && (
+        <div className="flex items-center gap-1.5">
+          <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="e.g. 0712 345 678"
+            className="text-xs border border-slate-300 rounded px-2 py-1 w-36 focus:outline-none focus:ring-1 focus:ring-brand-500"
+          />
+        </div>
+      )}
       <button
         onClick={handlePay}
         disabled={loading}

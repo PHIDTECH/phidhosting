@@ -15,6 +15,11 @@ const schema = z.object({
    * for international card support.
    */
   countryCode: z.string().length(2).optional(),
+  /**
+   * Optional: buyer phone supplied at checkout time (e.g. 0712345678 or 255712345678).
+   * Falls back to the phone on the user's profile.
+   */
+  buyerPhone: z.string().max(20).optional(),
 });
 
 /** Load Selcom credentials + exchange rates from SystemSettings, with .env fallback */
@@ -49,7 +54,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { invoiceId, countryCode } = schema.parse(body);
+    const { invoiceId, countryCode, buyerPhone: bodyPhone } = schema.parse(body);
 
     const invoice = await prisma.invoice.findUnique({
       where: { id: invoiceId, userId: session.user.id },
@@ -79,6 +84,17 @@ export async function POST(req: NextRequest) {
     });
 
     if (!invoice) return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
+
+    // Selcom requires a valid phone number — reject early with a clear message
+    // so the user knows exactly what to fix before we try to create the order.
+    const rawPhone = bodyPhone ?? invoice.user.phone ?? "";
+    const phoneDigits = String(rawPhone).replace(/\D/g, "");
+    if (phoneDigits.length < 9) {
+      return NextResponse.json(
+        { error: "A valid phone number is required for payment. Please add your phone number in Account → Profile, then try again." },
+        { status: 422 }
+      );
+    }
     if (!["UNPAID", "OVERDUE", "PARTIALLY_PAID"].includes(invoice.status)) {
       return NextResponse.json({ error: "Invoice is not payable." }, { status: 400 });
     }
@@ -134,7 +150,7 @@ export async function POST(req: NextRequest) {
       region: profile?.city ?? (isInternational ? "N/A" : "Dar es Salaam"),
       postcode: profile?.postalCode ?? "00000",
       country: resolvedCountry || "TZ",
-      phone: invoice.user.phone ?? "255000000000",
+      phone: rawPhone || "255000000000",
     };
 
     // Record a pending payment at the original TZS amount (always keep TZS in DB)
@@ -160,7 +176,7 @@ export async function POST(req: NextRequest) {
         amount: submitAmount,
         currency: submitCurrency,
         merchantTransactionId: merchantTxId,
-        buyerPhone: invoice.user.phone ?? "",
+        buyerPhone: rawPhone,
         buyerName: invoice.user.name ?? invoice.user.email,
         buyerEmail: invoice.user.email,
         invoiceId: invoice.id,

@@ -26,11 +26,15 @@ export default async function InvoicesPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const invoices = await prisma.invoice.findMany({
-    where: { userId: session.user.id },
-    orderBy: { createdAt: "desc" },
-    include: { items: { select: { description: true } } },
-  });
+  const [user, invoices] = await Promise.all([
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { phone: true } }),
+    prisma.invoice.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: "desc" },
+      include: { items: { select: { description: true } } },
+    }),
+  ]);
+  const hasPhone = Boolean(user?.phone && user.phone.trim());
 
   const total = invoices.length;
   const unpaid = invoices.filter((i) => i.status === "UNPAID").length;
@@ -143,7 +147,7 @@ export default async function InvoicesPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         {["UNPAID", "OVERDUE", "PARTIALLY_PAID"].includes(inv.status) ? (
-                          <PayButton invoiceId={inv.id} />
+                          <PayButton invoiceId={inv.id} hasPhone={hasPhone} />
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}
