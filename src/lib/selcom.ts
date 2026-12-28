@@ -193,7 +193,6 @@ export async function createSelcomOrder(
     header_colour: "#0F4C8A",
     link_colour: "#0F4C8A",
     button_colour: "#0F4C8A",
-    expiry: 60,
   };
 
   // Billing object — nested; REQUIRED for card payments (create-order)
@@ -219,7 +218,7 @@ export async function createSelcomOrder(
     "amount", "currency", "payment_methods",
     "redirect_url", "cancel_url", "webhook",
     "buyer_remarks", "merchant_remarks", "no_of_items",
-    "header_colour", "link_colour", "button_colour", "expiry",
+    "header_colour", "link_colour", "button_colour",
   ];
   if (b) {
     signedFields.push(
