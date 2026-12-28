@@ -13,14 +13,23 @@ export function PayButton({ invoiceId, label = "Pay now", hasPhone = true }: Pro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [phone, setPhone] = useState("");
-  const [showPhone, setShowPhone] = useState(!hasPhone);
+  // Don't show the phone box until Pay is clicked and we know it's needed
+  const [showPhone, setShowPhone] = useState(false);
+  const needsPhone = !hasPhone;
 
   const handlePay = async () => {
-    // If we're asking for a phone, validate it first
+    // If the user has no phone stored, show the input first; then validate on second click
+    if (needsPhone && !showPhone) {
+      setShowPhone(true);
+      setError("");
+      return;
+    }
+
+    // Validate the entered phone before hitting the API
     if (showPhone) {
       const digits = phone.replace(/\D/g, "");
       if (digits.length < 9) {
-        setError("Enter a valid phone number (e.g. 0712 345 678).");
+        setError("Enter a valid Tanzanian phone number, e.g. 0712 345 678 or 255712345678.");
         return;
       }
     }
@@ -80,15 +89,19 @@ export function PayButton({ invoiceId, label = "Pay now", hasPhone = true }: Pro
   return (
     <div className="flex flex-col items-end gap-1.5">
       {showPhone && (
-        <div className="flex items-center gap-1.5">
-          <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="e.g. 0712 345 678"
-            className="text-xs border border-slate-300 rounded px-2 py-1 w-36 focus:outline-none focus:ring-1 focus:ring-brand-500"
-          />
+        <div className="flex flex-col items-end gap-1 w-full">
+          <p className="text-xs text-slate-500 text-right">Your account has no phone number. Enter it to pay:</p>
+          <div className="flex items-center gap-1.5">
+            <Phone className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => { setPhone(e.target.value); setError(""); }}
+              placeholder="e.g. 0712 345 678"
+              autoFocus
+              className="text-xs border border-slate-300 rounded px-2 py-1 w-40 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            />
+          </div>
         </div>
       )}
       <button
